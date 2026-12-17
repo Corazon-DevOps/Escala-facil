@@ -237,7 +237,7 @@ let geracaoPainel = 0;
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v7-seguranca-10s';
+export const VERSAO_PAINEL = 'painel-v8-sequencial-20s';
 
 
 /**
@@ -252,7 +252,7 @@ async function chamarPainel<T>(
   restante: () => number,
   rotulo: string,
 ): Promise<Resposta<T>> {
-  const limite = () => Math.min(8_000, restante());
+  const limite = () => Math.min(12_000, restante());
   let token = session.access_token || tokenSalvo();
   let resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
   if (resp.status === 401 && supabase && restante() > 1_500) {
@@ -282,9 +282,15 @@ export async function telaAdmin(
   const vigente = () => geracao === geracaoPainel;
   // Prazo GLOBAL do painel: 10s no total (eh_admin + dados), não por chamada.
   const inicio = Date.now();
-  const prazoFinal = inicio + 10_000;
+  const prazoFinal = inicio + 20_000;
   const restante = () => Math.max(1, prazoFinal - Date.now());
   let etapa = 'iniciando';
+  const marcarEtapa = (nova: string) => {
+    etapa = nova;
+    const el = document.getElementById('admin-etapa');
+    if (el) el.textContent = nova;
+    console.info('[admin] etapa:', nova, `${Math.floor((Date.now() - inicio) / 1000)}s`);
+  };
   let encerrado = false;
   console.info('[admin]', VERSAO_PAINEL, 'abrindo painel para', session.user.email);
   const moldura = (conteudo: string) => {
@@ -311,7 +317,7 @@ export async function telaAdmin(
       <section class="cartao estreito admin-negado">
         <p class="kicker">Área do admin</p>
         <h2>O painel demorou demais</h2>
-        <p class="muted">Passaram 10 segundos na etapa “${esc(etapa)}” sem o banco
+        <p class="muted">Passaram 20 segundos na etapa “${esc(etapa)}” sem o banco
         concluir. Toque em “Tentar de novo”; se repetir, feche e reabra o app
         para pegar a versão mais nova.</p>
         <p class="muted"><small>${VERSAO_PAINEL}</small></p>
@@ -323,7 +329,7 @@ export async function telaAdmin(
     document.getElementById('admin-recarregar')?.addEventListener('click', () => {
       void telaAdmin(app, session, ctx, true);
     });
-  }, 10_000);
+  }, 20_000);
   const contador = window.setInterval(() => {
     const el = document.getElementById('admin-tempo');
     if (el) el.textContent = `${Math.floor((Date.now() - inicio) / 1000)}s`;
@@ -336,7 +342,7 @@ export async function telaAdmin(
       <div class="skel skel-titulo"></div>
       <div class="skel skel-titulo curta"></div>
       <p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span>
-        Abrindo o painel… buscando os números no banco. <span id="admin-tempo">0s</span> <small>(${VERSAO_PAINEL})</small></p>
+        Abrindo o painel… <span id="admin-etapa">verificando acesso</span>. <span id="admin-tempo">0s</span> <small>(${VERSAO_PAINEL})</small></p>
       <div class="stats admin-stats">
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
@@ -371,7 +377,7 @@ export async function telaAdmin(
 
   // Porta de verdade: o banco decide. Com tempo limite: se a rede travar,
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
-  etapa = 'verificando acesso (eh_admin)';
+  marcarEtapa('verificando acesso (eh_admin)');
   const { data: souAdmin, error: erroAdmin } = await chamarPainel<boolean>(
     session, 'rpc/eh_admin', {}, restante, 'admin: eh_admin',
   );
@@ -381,7 +387,7 @@ export async function telaAdmin(
   if (erroAdmin && !migracaoFaltando) {
     telaErro('Não consegui abrir o painel',
       erroAdmin.timeout
-        ? 'O banco não respondeu em 10 segundos. Pode ser a conexão ou o serviço de login do Supabase lento para acordar. Confira a internet e tente de novo; se persistir, confira se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
+        ? 'O banco não respondeu em 20 segundos. Pode ser a conexão ou o serviço de login do Supabase lento para acordar. Confira a internet e tente de novo; se persistir, confira se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
         : `O banco respondeu com um erro: ${esc(erroAdmin.message)}. Tente de novo em instantes.`);
     return;
   }
@@ -440,17 +446,62 @@ export async function telaAdmin(
     return;
   }
 
-  etapa = 'buscando resumo e colaboradores';
-  const [resumoResp, colabResp, planosResp, anunciosResp] = await Promise.all([
-    chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo'),
-    chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores'),
-    chamarPainel<Plano[]>(session,
+  // Uma chamada por vez, com etapa nomeada: 4 em paralelo estouravam o
+  // prazo logado (pooler/policies), embora cada RPC isolada fosse <0,5s.
+  // Primeiro tenta a RPC única admin_painel (migração 20261217040000);
+  // se ela ainda não existir, cai para as chamadas sequenciais atuais.
+  interface PainelUnico {
+    resumo: Resumo;
+    colaboradores: Colaborador[];
+    planos: Plano[];
+    anuncios: EspacoAnuncio[];
+  }
+  marcarEtapa('buscando painel completo (admin_painel)');
+  const unicoResp = await chamarPainel<PainelUnico>(
+    session, 'rpc/admin_painel', {}, restante, 'admin: admin_painel',
+  );
+  if (!vigente()) return;
+
+  let resumoResp: Resposta<Resumo>;
+  let colabResp: Resposta<Colaborador[]>;
+  let planosResp: Resposta<Plano[]>;
+  let anunciosResp: Resposta<EspacoAnuncio[]>;
+  if (!unicoResp.error && unicoResp.data?.resumo) {
+    resumoResp = { data: unicoResp.data.resumo, error: null };
+    colabResp = { data: unicoResp.data.colaboradores ?? [], error: null };
+    planosResp = { data: unicoResp.data.planos ?? [], error: null };
+    anunciosResp = { data: unicoResp.data.anuncios ?? [], error: null };
+  } else {
+    if (!ehMigracaoFaltando(unicoResp.error)) {
+      console.warn('[admin] admin_painel falhou, usando sequencial:',
+        unicoResp.error?.code ?? '', unicoResp.error?.message ?? '');
+    }
+    marcarEtapa('buscando resumo (admin_resumo)');
+    resumoResp = await chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo');
+    if (!vigente()) return;
+    marcarEtapa('buscando colaboradores (admin_colaboradores)');
+    colabResp = await chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores');
+    if (!vigente()) return;
+    // Planos/anúncios são opcionais: falha neles não derruba o painel.
+    marcarEtapa('buscando planos (opcional)');
+    planosResp = await chamarPainel<Plano[]>(session,
       'planos?select=id,nome,descricao,preco_centavos,moeda,ativo&order=preco_centavos.asc',
-      undefined, restante, 'admin: planos'),
-    chamarPainel<EspacoAnuncio[]>(session,
+      undefined, restante, 'admin: planos');
+    if (planosResp.error) {
+      console.warn('[admin] planos opcional falhou:', planosResp.error.message);
+      planosResp = { data: [], error: null };
+    }
+    if (!vigente()) return;
+    marcarEtapa('buscando espaços de anúncio (opcional)');
+    anunciosResp = await chamarPainel<EspacoAnuncio[]>(session,
       'espacos_anuncio?select=id,nome,rede,ativo&order=id.asc',
-      undefined, restante, 'admin: espacos_anuncio'),
-  ]);
+      undefined, restante, 'admin: espacos_anuncio');
+    if (anunciosResp.error) {
+      console.warn('[admin] anuncios opcional falhou:', anunciosResp.error.message);
+      anunciosResp = { data: [], error: null };
+    }
+    if (!vigente()) return;
+  }
   if (!vigente()) return;
   console.info('[admin] dados ->',
     resumoResp.error ? `resumo erro ${resumoResp.error.code ?? ''} ${resumoResp.error.message}` : 'resumo ok',
@@ -464,7 +515,7 @@ export async function telaAdmin(
     } else {
       telaErro('Não consegui carregar o painel',
         erroDados?.timeout
-          ? 'O banco não respondeu dentro do prazo de 10 segundos do painel. Pode ser a conexão ou o Supabase lento para responder. Confira a internet e tente de novo.'
+          ? 'O banco não respondeu dentro do prazo de 20 segundos do painel. Pode ser a conexão ou o Supabase lento para responder. Confira a internet e tente de novo.'
           : esc(erroDados?.message ?? 'Erro inesperado ao buscar os dados.'));
     }
     return;
