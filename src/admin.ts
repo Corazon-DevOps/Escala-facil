@@ -2,8 +2,10 @@
 // O acesso de verdade é decidido no banco: as RPCs admin_* só retornam
 // dados se o e-mail do JWT estiver em public.admins (ver migração
 // 20261217020000). Aqui a gente só mostra/esconde a porta.
-import { supabase } from './supabase';
-import { consultar, ehMigracaoFaltando } from './consultar';
+import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
+import { consultar, restDireto, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
+
+const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, type Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
@@ -14,13 +16,12 @@ export function emailEhAdmin(email: string | undefined): boolean {
   return !!email && EMAILS_ADMIN.includes(email.trim().toLowerCase());
 }
 
-/** Pergunta ao banco (RPC eh_admin). Sem migração, cai no e-mail conhecido. */
+/** Pergunta ao banco (RPC eh_admin) via REST direto, sem getSession. */
 export async function verificarAdmin(session: Session): Promise<boolean> {
   if (!supabase) return false;
-  const { data, error } = await consultar<boolean>(
-    (signal) => supabase!.rpc('eh_admin').abortSignal(signal),
-    5_000,
-    'admin: verificarAdmin',
+  const { data, error } = await restDireto<boolean>(
+    CONFIG_REST, 'rpc/eh_admin', session.access_token || tokenSalvo(), 5_000,
+    'admin: verificarAdmin', {},
   );
   if (!error && typeof data === 'boolean') return data;
   return emailEhAdmin(session.user.email);
@@ -233,6 +234,37 @@ export interface ContextoAdmin {
 // não sobrescrevem a tela nova.
 let geracaoPainel = 0;
 
+
+/**
+ * Chamada REST do painel com o token já em memória. Em 401 (token vencido),
+ * tenta UM refresh com timeout e repete uma vez — nunca espera o Auth para
+ * começar, e nunca passa do prazo global do painel.
+ */
+async function chamarPainel<T>(
+  session: Session,
+  caminho: string,
+  corpo: unknown,
+  restante: () => number,
+  rotulo: string,
+): Promise<Resposta<T>> {
+  const limite = () => Math.min(8_000, restante());
+  let token = session.access_token || tokenSalvo();
+  let resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
+  if (resp.status === 401 && supabase && restante() > 1_500) {
+    console.warn('[admin] 401 em', rotulo, '— tentando refresh único');
+    const refresh = await consultar<{ session: Session | null }>(
+      () => supabase!.auth.refreshSession(),
+      Math.min(5_000, restante()),
+      'admin: refresh',
+    );
+    token = refresh.data?.session?.access_token ?? tokenSalvo();
+    if (token && restante() > 500) {
+      resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), `${rotulo} (retry)`, corpo);
+    }
+  }
+  return resp;
+}
+
 export async function telaAdmin(app: HTMLElement, session: Session, ctx: ContextoAdmin) {
   const geracao = ++geracaoPainel;
   const vigente = () => geracao === geracaoPainel;
@@ -288,10 +320,8 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
 
   // Porta de verdade: o banco decide. Com tempo limite: se a rede travar,
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
-  const { data: souAdmin, error: erroAdmin } = await consultar<boolean>(
-    (signal) => supabase!.rpc('eh_admin').abortSignal(signal),
-    restante(),
-    'admin: eh_admin',
+  const { data: souAdmin, error: erroAdmin } = await chamarPainel<boolean>(
+    session, 'rpc/eh_admin', {}, restante, 'admin: eh_admin',
   );
   if (!vigente()) return;
   console.info('[admin] eh_admin ->', souAdmin, erroAdmin ? `erro ${erroAdmin.code ?? ''} ${erroAdmin.message}` : 'ok');
@@ -299,7 +329,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
   if (erroAdmin && !migracaoFaltando) {
     telaErro('Não consegui abrir o painel',
       erroAdmin.timeout
-        ? 'O banco não respondeu em 10 segundos. Pode ser a conexão, o projeto do Supabase pausado — ou a migração do admin ainda não rodada. Confira a internet, veja no Supabase se o projeto está ativo e se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
+        ? 'O banco não respondeu em 10 segundos. Pode ser a conexão ou o serviço de login do Supabase lento para acordar. Confira a internet e tente de novo; se persistir, confira se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
         : `O banco respondeu com um erro: ${esc(erroAdmin.message)}. Tente de novo em instantes.`);
     return;
   }
@@ -356,16 +386,14 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
   }
 
   const [resumoResp, colabResp, planosResp, anunciosResp] = await Promise.all([
-    consultar<Resumo>((signal) => supabase!.rpc('admin_resumo').abortSignal(signal),
-      restante(), 'admin: admin_resumo'),
-    consultar<Colaborador[]>((signal) => supabase!.rpc('admin_colaboradores').abortSignal(signal),
-      restante(), 'admin: admin_colaboradores'),
-    consultar<Plano[]>((signal) => supabase!.from('planos')
-      .select('id, nome, descricao, preco_centavos, moeda, ativo').order('preco_centavos')
-      .retry(false).abortSignal(signal), restante(), 'admin: planos'),
-    consultar<EspacoAnuncio[]>((signal) => supabase!.from('espacos_anuncio')
-      .select('id, nome, rede, ativo').order('id')
-      .retry(false).abortSignal(signal), restante(), 'admin: espacos_anuncio'),
+    chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo'),
+    chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores'),
+    chamarPainel<Plano[]>(session,
+      'planos?select=id,nome,descricao,preco_centavos,moeda,ativo&order=preco_centavos.asc',
+      undefined, restante, 'admin: planos'),
+    chamarPainel<EspacoAnuncio[]>(session,
+      'espacos_anuncio?select=id,nome,rede,ativo&order=id.asc',
+      undefined, restante, 'admin: espacos_anuncio'),
   ]);
   if (!vigente()) return;
   console.info('[admin] dados ->',
@@ -380,7 +408,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     } else {
       telaErro('Não consegui carregar o painel',
         erroDados?.timeout
-          ? 'O banco não respondeu dentro do prazo de 10 segundos do painel. Pode ser a conexão ou o projeto do Supabase pausado. Confira a internet e tente de novo.'
+          ? 'O banco não respondeu dentro do prazo de 10 segundos do painel. Pode ser a conexão ou o Supabase lento para responder. Confira a internet e tente de novo.'
           : esc(erroDados?.message ?? 'Erro inesperado ao buscar os dados.'));
     }
     return;

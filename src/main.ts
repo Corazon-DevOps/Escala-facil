@@ -969,8 +969,17 @@ async function iniciar() {
     }
   });
 
-  const { data } = await supabase.auth.getSession();
-  if (!recuperandoSenha) await tratarSessao(data.session);
+  // getSession com tempo limite DURO: com o Auth lento para acordar, ele
+  // segurava o boot inteiro ("abrindo…" infinito). Estourou, segue sem
+  // sessão — o onAuthStateChange entrega a sessão quando ela chegar.
+  const sessaoBoot = await Promise.race([
+    supabase.auth.getSession().then(({ data }) => data.session).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => {
+      console.warn('[escala] getSession estourou 6s; seguindo sem sessão por enquanto');
+      resolve(null);
+    }, 6_000)),
+  ]);
+  if (!recuperandoSenha) await tratarSessao(sessaoBoot);
 }
 
 iniciarConviteInstalacao();
@@ -979,8 +988,24 @@ void iniciar();
 // Permite instalar o Escala Fácil na tela inicial do celular (PWA).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      /* sem service worker o site continua funcionando normalmente */
+    // updateViaCache 'none': o navegador sempre confere se há sw.js novo,
+    // sem ficar até 24h preso numa versão antiga do app.
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((registro) => registro.update())
+      .catch(() => {
+        /* sem service worker o site continua funcionando normalmente */
+      });
+    // Versão nova assumiu o controle: recarrega uma vez para sair do
+    // bundle velho (a flag evita loop de recarregamento).
+    const tinhaControlador = Boolean(navigator.serviceWorker.controller);
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // Primeira instalação não recarrega; só troca de versão.
+      if (!tinhaControlador || recarregou || sessionStorage.getItem('escala-sw-recarregou')) return;
+      recarregou = true;
+      sessionStorage.setItem('escala-sw-recarregou', '1');
+      location.reload();
     });
   });
 }
