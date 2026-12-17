@@ -3,6 +3,7 @@
 // dados se o e-mail do JWT estiver em public.admins (ver migração
 // 20261217020000). Aqui a gente só mostra/esconde a porta.
 import { supabase } from './supabase';
+import { consultar, ehMigracaoFaltando } from './consultar';
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, type Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
@@ -13,60 +14,13 @@ export function emailEhAdmin(email: string | undefined): boolean {
   return !!email && EMAILS_ADMIN.includes(email.trim().toLowerCase());
 }
 
-interface ErroBanco {
-  message: string;
-  code?: string;
-  /** true quando a chamada estourou o tempo limite (rede lenta/travada). */
-  timeout?: boolean;
-}
-
-interface Resposta<T> {
-  data: T | null;
-  error: ErroBanco | null;
-}
-
-const TIMEOUT_PAINEL_MS = 12_000;
-
-/**
- * Consulta o Supabase com tempo limite de verdade: aborta a requisição
- * se passar do prazo. Sem isso, uma rede ruim (ou o projeto pausado)
- * deixava a tela "Abrindo o painel…" para sempre.
- */
-async function consultar<T>(
-  montar: (signal: AbortSignal) => PromiseLike<{ data: T | null; error: ErroBanco | null }>,
-  ms = TIMEOUT_PAINEL_MS,
-): Promise<Resposta<T>> {
-  const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), ms);
-  try {
-    const { data, error } = await montar(controle.signal);
-    if (controle.signal.aborted) {
-      return { data: null, error: { message: 'tempo limite excedido', timeout: true } };
-    }
-    return { data, error };
-  } catch (e) {
-    if (controle.signal.aborted) {
-      return { data: null, error: { message: 'tempo limite excedido', timeout: true } };
-    }
-    return { data: null, error: { message: e instanceof Error ? e.message : 'falha de conexão' } };
-  } finally {
-    clearTimeout(relogio);
-  }
-}
-
-/** O erro é "função/tabela ainda não existe" (migração não rodada)? */
-function ehMigracaoFaltando(erro: ErroBanco | null): boolean {
-  if (!erro || erro.timeout) return false;
-  if (['PGRST202', 'PGRST205', '42883', '42P01'].includes(erro.code ?? '')) return true;
-  return /could not find the (function|table)|does not exist|schema cache/i.test(erro.message);
-}
-
 /** Pergunta ao banco (RPC eh_admin). Sem migração, cai no e-mail conhecido. */
 export async function verificarAdmin(session: Session): Promise<boolean> {
   if (!supabase) return false;
   const { data, error } = await consultar<boolean>(
     (signal) => supabase!.rpc('eh_admin').abortSignal(signal),
-    6_000,
+    5_000,
+    'admin: verificarAdmin',
   );
   if (!error && typeof data === 'boolean') return data;
   return emailEhAdmin(session.user.email);
@@ -274,7 +228,18 @@ export interface ContextoAdmin {
   voltar: () => void;
 }
 
+// Geração da abertura atual: se o usuário tocar "Tentar de novo" (ou a
+// sessão disparar duas aberturas), respostas atrasadas da abertura velha
+// não sobrescrevem a tela nova.
+let geracaoPainel = 0;
+
 export async function telaAdmin(app: HTMLElement, session: Session, ctx: ContextoAdmin) {
+  const geracao = ++geracaoPainel;
+  const vigente = () => geracao === geracaoPainel;
+  // Prazo GLOBAL do painel: 10s no total (eh_admin + dados), não por chamada.
+  const prazoFinal = Date.now() + 10_000;
+  const restante = () => Math.max(1, prazoFinal - Date.now());
+  console.info('[admin] abrindo painel para', session.user.email);
   const moldura = (conteudo: string) => {
     app.innerHTML = `${ctx.cabecalho(ctx.botaoSair())}
     <main class="admin">${conteudo}</main>${ctx.rodape()}`;
@@ -325,12 +290,16 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
   const { data: souAdmin, error: erroAdmin } = await consultar<boolean>(
     (signal) => supabase!.rpc('eh_admin').abortSignal(signal),
+    restante(),
+    'admin: eh_admin',
   );
+  if (!vigente()) return;
+  console.info('[admin] eh_admin ->', souAdmin, erroAdmin ? `erro ${erroAdmin.code ?? ''} ${erroAdmin.message}` : 'ok');
   const migracaoFaltando = ehMigracaoFaltando(erroAdmin);
   if (erroAdmin && !migracaoFaltando) {
     telaErro('Não consegui abrir o painel',
       erroAdmin.timeout
-        ? 'O banco demorou demais para responder (mais de 12 segundos). Pode ser a conexão ou o projeto do Supabase pausado. Confira a internet e tente de novo — se repetir, abra o Supabase e veja se o projeto está ativo.'
+        ? 'O banco não respondeu em 10 segundos. Pode ser a conexão, o projeto do Supabase pausado — ou a migração do admin ainda não rodada. Confira a internet, veja no Supabase se o projeto está ativo e se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
         : `O banco respondeu com um erro: ${esc(erroAdmin.message)}. Tente de novo em instantes.`);
     return;
   }
@@ -387,15 +356,21 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
   }
 
   const [resumoResp, colabResp, planosResp, anunciosResp] = await Promise.all([
-    consultar<Resumo>((signal) => supabase!.rpc('admin_resumo').abortSignal(signal)),
-    consultar<Colaborador[]>((signal) => supabase!.rpc('admin_colaboradores').abortSignal(signal)),
+    consultar<Resumo>((signal) => supabase!.rpc('admin_resumo').abortSignal(signal),
+      restante(), 'admin: admin_resumo'),
+    consultar<Colaborador[]>((signal) => supabase!.rpc('admin_colaboradores').abortSignal(signal),
+      restante(), 'admin: admin_colaboradores'),
     consultar<Plano[]>((signal) => supabase!.from('planos')
       .select('id, nome, descricao, preco_centavos, moeda, ativo').order('preco_centavos')
-      .abortSignal(signal)),
+      .retry(false).abortSignal(signal), restante(), 'admin: planos'),
     consultar<EspacoAnuncio[]>((signal) => supabase!.from('espacos_anuncio')
       .select('id, nome, rede, ativo').order('id')
-      .abortSignal(signal)),
+      .retry(false).abortSignal(signal), restante(), 'admin: espacos_anuncio'),
   ]);
+  if (!vigente()) return;
+  console.info('[admin] dados ->',
+    resumoResp.error ? `resumo erro ${resumoResp.error.code ?? ''} ${resumoResp.error.message}` : 'resumo ok',
+    colabResp.error ? `colaboradores erro ${colabResp.error.code ?? ''} ${colabResp.error.message}` : `${colabResp.data?.length ?? 0} colaboradores`);
 
   const erroDados = resumoResp.error ?? colabResp.error;
   if (erroDados || !resumoResp.data) {
@@ -405,7 +380,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     } else {
       telaErro('Não consegui carregar o painel',
         erroDados?.timeout
-          ? 'O banco demorou demais para responder (mais de 12 segundos). Pode ser a conexão ou o projeto do Supabase pausado. Confira a internet e tente de novo.'
+          ? 'O banco não respondeu dentro do prazo de 10 segundos do painel. Pode ser a conexão ou o projeto do Supabase pausado. Confira a internet e tente de novo.'
           : esc(erroDados?.message ?? 'Erro inesperado ao buscar os dados.'));
     }
     return;

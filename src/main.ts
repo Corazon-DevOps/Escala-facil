@@ -22,6 +22,7 @@ import {
 import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
+import { consultar } from './consultar';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -252,25 +253,21 @@ interface LinhaEscala {
 
 async function buscarEscala(userId: string): Promise<Escala | null> {
   if (!supabase) return null;
-  // Tempo limite: rede travada não pode deixar o app "carregando" para sempre.
-  const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), 10_000);
-  let data: unknown = null;
-  let error: unknown = null;
-  try {
-    ({ data, error } = await supabase
+  // Tempo limite DURO (Promise.race em consultar): o abort sozinho não
+  // cancela chamada presa antes do fetch (sessão/refresh travado).
+  const { data, error } = await consultar<LinhaEscala>(
+    (signal) => supabase!
       .from('escalas')
       .select('nome, modelo, etapa, data_inicio')
       .eq('user_id', userId)
-      .abortSignal(controle.signal)
-      .maybeSingle());
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(relogio);
-  }
+      .retry(false)
+      .abortSignal(signal)
+      .maybeSingle(),
+    8_000,
+    'buscarEscala',
+  );
   if (error || !data) return null;
-  const linha = data as LinhaEscala;
+  const linha = data;
   return { nome: linha.nome, modelo: linha.modelo, etapa: linha.etapa, dataInicio: linha.data_inicio };
 }
 
@@ -925,7 +922,22 @@ async function iniciar() {
   if (!configurado || !supabase) return telaSemConfig();
   telaCarregando();
 
+  let sessaoEmTratamento = '';
   const tratarSessao = async (session: Session | null) => {
+    const chave = `${session?.user.id ?? 'anon'}:${location.hash}`;
+    if (chave === sessaoEmTratamento) {
+      console.info('[escala] tratarSessao duplicado ignorado:', chave);
+      return;
+    }
+    sessaoEmTratamento = chave;
+    try {
+      await tratarSessaoInterno(session);
+    } finally {
+      if (sessaoEmTratamento === chave) sessaoEmTratamento = '';
+    }
+  };
+
+  const tratarSessaoInterno = async (session: Session | null) => {
     sessaoAtual = session;
     if (!session) {
       souAdmin = false;
