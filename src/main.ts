@@ -22,24 +22,61 @@ const app = document.getElementById('app') as HTMLDivElement;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
+const SOL = `<svg class="sol-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></g></svg>`;
+
 function cabecalho(extra = ''): string {
   return `
   <header class="nav">
-    <a class="brand" href="#"><span class="brand-mark">&lt;/&gt;</span> Calculadora <span>de Escala</span></a>
+    <a class="brand" href="#"><span class="brand-mark">${SOL}</span> Escala <span>Fácil</span></a>
     ${extra}
   </header>`;
 }
 
+function rodape(): string {
+  return `<footer class="rodape"><span>Projeto elaborado por Geovane Santos ☕</span><span>Escala Fácil · sua folga, planejada</span></footer>`;
+}
+
+function ilustracaoPraia(): string {
+  return `
+  <svg class="praia" viewBox="0 0 560 300" role="img" aria-label="Sol, mar e palmeira ilustrando um dia de folga">
+    <defs>
+      <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fdf3e3"/><stop offset="1" stop-color="#fbe3c8"/>
+      </linearGradient>
+      <linearGradient id="mar" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7fc8bc"/><stop offset="1" stop-color="#14665a"/>
+      </linearGradient>
+    </defs>
+    <rect width="560" height="300" rx="24" fill="url(#ceu)"/>
+    <g class="praia-sol">
+      <circle cx="428" cy="82" r="40" fill="#f2a65a"/>
+      <circle cx="428" cy="82" r="54" fill="none" stroke="#f2a65a" stroke-opacity=".45" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round"/>
+    </g>
+    <path d="M0 196 Q 70 176 140 196 T 280 196 T 420 196 T 560 196 V300 H0 Z" fill="url(#mar)"/>
+    <path class="onda onda-1" d="M-20 222 Q 50 206 120 222 T 260 222 T 400 222 T 540 222 T 680 222" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    <path class="onda onda-2" d="M-20 254 Q 50 238 120 254 T 260 254 T 400 254 T 540 254 T 680 254" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+    <path d="M0 300 V272 Q 140 252 300 272 T 560 266 V300 Z" fill="#f3ddba"/>
+    <g class="palmeira" stroke="#14665a" stroke-width="7" stroke-linecap="round" fill="none">
+      <path d="M112 278 Q 104 210 128 158"/>
+      <path d="M128 158 Q 92 128 52 138"/>
+      <path d="M128 158 Q 116 118 78 104"/>
+      <path d="M128 158 Q 146 116 188 108"/>
+      <path d="M128 158 Q 166 140 202 156"/>
+    </g>
+    <circle cx="122" cy="166" r="8" fill="#8a5a33"/><circle cx="140" cy="168" r="7" fill="#8a5a33"/>
+  </svg>`;
+}
+
 function telaCarregando() {
   app.innerHTML = `${cabecalho()}
-  <main class="centro"><p class="mono muted">// carregando sua escala…</p></main>`;
+  <main class="centro"><p class="muted carregando">Carregando sua escala…</p></main>`;
 }
 
 function telaSemConfig() {
   app.innerHTML = `${cabecalho()}
   <main class="centro">
     <div class="cartao estreito">
-      <p class="kicker">// quase lá</p>
+      <p class="kicker">Quase lá</p>
       <h1>Falta conectar o Supabase</h1>
       <p class="muted">Esta página precisa de duas variáveis de ambiente para funcionar:</p>
       <pre class="codigo">VITE_SUPABASE_URL
@@ -48,7 +85,7 @@ VITE_SUPABASE_ANON_KEY</pre>
       Na Vercel: <strong>Settings → Environment Variables</strong>, depois faça um novo deploy.
       O passo a passo completo está no <code>README.md</code> do projeto.</p>
     </div>
-  </main>`;
+  </main>${rodape()}`;
 }
 
 // ---------- Auth ----------
@@ -61,16 +98,20 @@ function telaAuth(mensagem = '', erro = false) {
   <main class="auth-grid">
     <section class="auth-copy">
       <p class="eyebrow"><span class="dot"></span> padrão 6x2 · 6x2 · 6x2 · 5x3</p>
-      <h1>Sua escala,<br /><em>sem fazer conta</em><br />de cabeça.</h1>
-      <p class="sub">Entre, diga em qual etapa você está e quando ela começou.
-      A gente calcula o ciclo inteiro: trabalho, folga e o calendário dos próximos meses.</p>
-      <p class="terminal"><span class="prompt">$</span> escala --hoje <span class="muted">→ trabalho ou folga, na hora</span></p>
+      <h1>Se planeje para<br />o que mais importa:<br /><em>sua folga.</em></h1>
+      <p class="sub">Aqui você gerencia sua escala sem fazer conta de cabeça:
+      diga em qual etapa está e quando ela começou, e a gente calcula o ciclo
+      inteiro — trabalho, folga e o calendário dos próximos meses.</p>
+      ${ilustracaoPraia()}
     </section>
     <section class="cartao auth-cartao">
-      <p class="kicker">${criar ? '// criar conta' : '// entrar'}</p>
-      <h2>${criar ? 'Comece agora' : 'Bom te ver de novo'}</h2>
+      <p class="kicker">${criar ? 'Criar conta' : 'Entrar'}</p>
+      <h2>${criar ? 'Bem-vindo ao Escala Fácil' : 'Bom te ver de novo'}</h2>
       ${mensagem ? `<p class="${erro ? 'alerta' : 'sucesso'}" role="status">${esc(mensagem)}</p>` : ''}
       <form id="form-auth" novalidate>
+        ${criar ? `<label>Seu nome
+          <input type="text" name="nome" required autocomplete="name" placeholder="Como podemos te chamar?" />
+        </label>` : ''}
         <label>E-mail
           <input type="email" name="email" required autocomplete="email" placeholder="voce@email.com" />
         </label>
@@ -91,7 +132,8 @@ function telaAuth(mensagem = '', erro = false) {
         <button class="link" id="recuperar-senha">Receber link por e-mail</button>
       </p>`}
     </section>
-  </main>`;
+  </main>
+  ${rodape()}`;
 
   document.getElementById('trocar-modo')?.addEventListener('click', () => {
     modoAuth = criar ? 'entrar' : 'criar';
@@ -119,6 +161,9 @@ function telaAuth(mensagem = '', erro = false) {
     const form = e.target as HTMLFormElement;
     const email = (form.elements.namedItem('email') as HTMLInputElement).value.trim();
     const senha = (form.elements.namedItem('senha') as HTMLInputElement).value;
+    const nome = ((form.elements.namedItem('nome') as HTMLInputElement | null)?.value ?? '').trim();
+    if (criar && !nome) return telaAuth('Me diz seu nome para a gente te receber direito.', true);
+    if (!email || senha.length < 6) return telaAuth('Confira o e-mail e use uma senha de pelo menos 6 caracteres.', true);
     const btn = document.getElementById('btn-auth') as HTMLButtonElement;
     btn.disabled = true;
     btn.textContent = 'Aguarde…';
@@ -127,7 +172,7 @@ function telaAuth(mensagem = '', erro = false) {
       const { data, error } = await supabase.auth.signUp({
         email,
         password: senha,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: window.location.origin, data: { nome } },
       });
       if (error) return telaAuth(traduzErro(error.message), true);
       if (!data.session) {
@@ -146,7 +191,7 @@ function telaNovaSenha(session: Session, mensagem = '') {
   app.innerHTML = `${cabecalho()}
   <main class="centro">
     <section class="cartao estreito">
-      <p class="kicker">// senha nova</p>
+      <p class="kicker">Senha nova</p>
       <h2>Crie sua senha nova</h2>
       ${mensagem ? `<p class="alerta" role="alert">${esc(mensagem)}</p>` : ''}
       <form id="form-nova-senha" novalidate>
@@ -159,7 +204,8 @@ function telaNovaSenha(session: Session, mensagem = '') {
         </button>
       </form>
     </section>
-  </main>`;
+  </main>
+  ${rodape()}`;
 
   document.getElementById('form-nova-senha')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -174,7 +220,7 @@ function telaNovaSenha(session: Session, mensagem = '') {
     if (error) return telaNovaSenha(session, traduzErro(error.message));
     const escala = await buscarEscala(session.user.id);
     if (escala) telaResultado(session, escala);
-    else telaWizard(session, null);
+    else telaOnboarding(session);
   });
 }
 
@@ -225,6 +271,36 @@ async function salvarEscala(userId: string, escala: Escala): Promise<string | nu
   return error ? error.message : null;
 }
 
+function nomeDaSessao(session: Session, escala?: Escala | null): string {
+  const meta = session.user.user_metadata as Record<string, unknown> | undefined;
+  const doMeta = typeof meta?.nome === 'string' ? meta.nome.trim() : '';
+  return doMeta || escala?.nome?.trim() || '';
+}
+
+function telaOnboarding(session: Session) {
+  const nome = nomeDaSessao(session);
+  const primeiro = nome.split(' ')[0];
+  app.innerHTML = `${cabecalho(botaoSair())}
+  <main class="centro">
+    <div class="cartao wizard onboarding">
+      ${ilustracaoPraia()}
+      <h1 class="onboarding-titulo">Olá${primeiro ? `, ${esc(primeiro)}` : ''},<br />bem-vindo ao <em>Escala Fácil</em></h1>
+      <p class="sub">Aqui você gerencia sua escala sem esforço: a gente calcula seus dias
+      de trabalho e de folga no ciclo inteiro e monta seu calendário dos próximos meses.</p>
+      <ul class="onboarding-lista">
+        <li><span>☀️</span> Saiba na hora se hoje é trabalho ou folga</li>
+        <li><span>🌴</span> Veja suas próximas folgas e planeje o descanso</li>
+        <li><span>📅</span> Calendário completo, salvo na sua conta</li>
+      </ul>
+      <p class="onboarding-frase">Se planeje para o que mais importa: <strong>sua folga.</strong></p>
+      <button class="btn btn-dark largo" id="onboarding-comecar">Montar minha escala <span>→</span></button>
+    </div>
+  </main>
+  ${rodape()}`;
+  ligarSair();
+  document.getElementById('onboarding-comecar')?.addEventListener('click', () => telaWizard(session, null));
+}
+
 // ---------- Wizard ----------
 
 interface Rascunho {
@@ -235,11 +311,16 @@ interface Rascunho {
 }
 
 function telaWizard(session: Session, existente: Escala | null) {
+  const nomeConhecido = nomeDaSessao(session, existente);
   const rascunho: Rascunho = existente
-    ? { ...existente }
-    : { nome: '', modelo: 'ambev', etapa: 0, dataInicio: isoDe(hoje()) };
-  let passo = 0;
+    ? { ...existente, nome: existente.nome || nomeConhecido }
+    : { nome: nomeConhecido, modelo: 'ambev', etapa: 0, dataInicio: isoDe(hoje()) };
+  // com nome vindo do cadastro/escala, o wizard tem 3 passos (sem pedir nome de novo)
+  const pedirNome = !nomeConhecido;
+  let passo = pedirNome ? 0 : 1;
   const totalPassos = 4;
+  const numeroPasso = () => (pedirNome ? passo + 1 : passo);
+  const totalExibido = pedirNome ? 4 : 3;
 
   const render = (erro = '') => {
     const modelo = modeloPorId(rascunho.modelo);
@@ -247,13 +328,13 @@ function telaWizard(session: Session, existente: Escala | null) {
 
     const conteudo = [
       // 1 — nome
-      `<p class="kicker">// passo 1 de 4</p>
+      `<p class="kicker">Passo ${numeroPasso()} de ${totalExibido}</p>
        <h2>Como você se chama?</h2>
        <label>Seu nome
          <input id="campo-nome" type="text" value="${esc(rascunho.nome)}" placeholder="Ex.: Geovane" autocomplete="name" />
        </label>`,
       // 2 — modelo
-      `<p class="kicker">// passo 2 de 4</p>
+      `<p class="kicker">Passo ${numeroPasso()} de ${totalExibido}</p>
        <h2>Qual é o modelo da sua escala?</h2>
        <div class="opcoes">
          ${MODELOS.map(
@@ -264,7 +345,7 @@ function telaWizard(session: Session, existente: Escala | null) {
          ).join('')}
        </div>`,
       // 3 — etapa
-      `<p class="kicker">// passo 3 de 4</p>
+      `<p class="kicker">Passo ${numeroPasso()} de ${totalExibido}</p>
        <h2>Em qual etapa você está agora?</h2>
        <div class="opcoes">
          ${modelo.blocos
@@ -277,7 +358,7 @@ function telaWizard(session: Session, existente: Escala | null) {
            .join('')}
        </div>`,
       // 4 — data de início
-      `<p class="kicker">// passo 4 de 4</p>
+      `<p class="kicker">Passo ${numeroPasso()} de ${totalExibido}</p>
        <h2>Que dia começou essa etapa?</h2>
        <p class="muted">O primeiro dia de trabalho da etapa <strong>${esc(modelo.blocos[rascunho.etapa].rotulo)}</strong>.</p>
        <label>Data de início
@@ -290,16 +371,17 @@ function telaWizard(session: Session, existente: Escala | null) {
     <main class="centro">
       <div class="cartao wizard">
         <div class="progresso" aria-hidden="true">
-          ${Array.from({ length: totalPassos }, (_, i) => `<span class="${i <= passo ? 'cheio' : ''}"></span>`).join('')}
+          ${Array.from({ length: totalExibido }, (_, i) => `<span class="${i < numeroPasso() ? 'cheio' : ''}"></span>`).join('')}
         </div>
         ${erro ? `<p class="alerta" role="alert">${esc(erro)}</p>` : ''}
         <div class="passo">${conteudo}</div>
         <div class="acoes">
-          ${passo > 0 ? '<button class="btn btn-ghost" id="voltar">← Voltar</button>' : existente ? '<button class="btn btn-ghost" id="cancelar">Cancelar</button>' : '<span></span>'}
+          ${passo > (pedirNome ? 0 : 1) ? '<button class="btn btn-ghost" id="voltar">← Voltar</button>' : existente ? '<button class="btn btn-ghost" id="cancelar">Cancelar</button>' : '<span></span>'}
           <button class="btn btn-dark" id="avancar">${passo === totalPassos - 1 ? 'Salvar e ver minha escala' : 'Continuar'} <span>→</span></button>
         </div>
       </div>
-    </main>`;
+    </main>
+    ${rodape()}`;
 
     ligarSair();
     document.querySelectorAll<HTMLButtonElement>('[data-modelo]').forEach((b) =>
@@ -381,13 +463,24 @@ function telaResultado(session: Session, escala: Escala) {
   const info = infoDoDia(escala, hoje());
   const tot = totais(modelo);
   const folgas = proximasFolgas(escala);
-  const primeiroNome = escala.nome.split(' ')[0];
-  const hora = new Date().getHours();
-  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+  const nomeExibido = nomeDaSessao(session, escala) || escala.nome;
+  const primeiroNome = nomeExibido.split(' ')[0];
+  const diasFolga = diasAteFolga(escala);
+  const folgaHoje = !info.trabalhando;
+  const folgaChegando = info.trabalhando && diasFolga <= 2;
 
   const statusHoje = info.trabalhando
     ? `Hoje é dia de <em>trabalho</em>.`
-    : `Hoje é dia de <em>folga</em>. Aproveita.`;
+    : `Hoje é dia de <em>folga</em>. Aproveita! 🌴`;
+  const seloFolga = folgaHoje
+    ? `<div class="selo-folga hoje-folga" role="status"><span class="selo-sol">${SOL}</span>
+         <span><strong>É hoje: dia de folga!</strong><small>Sol, descanso e zero despertador. Aproveita, ${esc(primeiroNome)}.</small></span>
+         <span class="confetes" aria-hidden="true">${'<i></i>'.repeat(14)}</span></div>`
+    : folgaChegando
+      ? `<div class="selo-folga chegando" role="status"><span class="selo-sol">${SOL}</span>
+           <span><strong>Sua folga está chegando ${diasFolga === 1 ? '— é amanhã!' : '— faltam só 2 dias!'}</strong>
+           <small>Já pode ir planejando o descanso: ${formatarDia(folgas[0].inicio)}${folgas[0].dias > 1 ? ` a ${formatarDia(folgas[0].fim)}` : ''}.</small></span></div>`
+      : '';
   const detalheHoje = info.trabalhando
     ? `${info.blocoRotulo} · dia ${info.diaNoTrecho} de ${info.totalTrecho} · próxima folga ${
         diasAteFolga(escala) === 1 ? 'amanhã' : `em ${diasAteFolga(escala)} dias`
@@ -400,10 +493,12 @@ function telaResultado(session: Session, escala: Escala) {
 
   app.innerHTML = `${cabecalho(botaoSair())}
   <main class="resultado">
-    <section class="hero-resultado">
+    <section class="hero-resultado ${folgaHoje ? 'dia-de-folga' : ''}">
       <p class="eyebrow"><span class="dot"></span> ${esc(modelo.nome)} · ${esc(formatarCompleto(hoje()))}</p>
-      <h1>${saudacao}, ${esc(primeiroNome)}.<br />${statusHoje}</h1>
+      <h1>Olá, ${esc(primeiroNome)},<br />bem-vindo ao <em>Escala Fácil</em></h1>
+      <p class="status-hoje">${statusHoje}</p>
       <p class="sub">${esc(detalheHoje)}</p>
+      ${seloFolga}
       <div class="stats">
         <div class="stat"><span class="stat-num">${info.posicaoCiclo}<small>/${info.cicloTotal}</small></span><span class="stat-rotulo">dia do ciclo</span>
           <div class="barra"><span style="width:${pctCiclo}%"></span></div></div>
@@ -415,7 +510,7 @@ function telaResultado(session: Session, escala: Escala) {
     </section>
 
     <section class="secao">
-      <p class="kicker">// calendário</p>
+      <p class="kicker">Calendário</p>
       <div class="cal-topo">
         <h2 id="cal-titulo"></h2>
         <div class="cal-nav">
@@ -426,7 +521,7 @@ function telaResultado(session: Session, escala: Escala) {
       </div>
       <div class="legenda">
         <span><i class="amostra trabalho"></i> trabalho</span>
-        <span><i class="amostra folga"></i> folga</span>
+        <span><i class="amostra folga"></i> folga ☀️</span>
         <span><i class="amostra hoje-amostra"></i> hoje</span>
       </div>
       <div class="calendario" id="calendario"></div>
@@ -434,7 +529,7 @@ function telaResultado(session: Session, escala: Escala) {
     </section>
 
     <section class="secao">
-      <p class="kicker">// próximas folgas</p>
+      <p class="kicker">Próximas folgas</p>
       <h2>Quando você descansa</h2>
       <ul class="folgas">
         ${folgas
@@ -454,7 +549,7 @@ function telaResultado(session: Session, escala: Escala) {
     </section>
 
     <footer>
-      <span>&lt;/&gt; Calculadora de Escala</span>
+      <span>Projeto elaborado por Geovane Santos ☕</span>
       <span>${esc(modelo.nome)} · ciclo de ${info.cicloTotal} dias</span>
     </footer>
   </main>`;
@@ -491,7 +586,7 @@ function telaResultado(session: Session, escala: Escala) {
       const i = infoDoDia(escala, data);
       const ehHoje = data.getTime() === hojeData.getTime();
       html += `<button type="button" class="cal-dia ${i.trabalhando ? 'trabalho' : 'folga'} ${ehHoje ? 'hoje' : ''}"
-        data-dia="${dia}" aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}">${dia}</button>`;
+        data-dia="${dia}" aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}"><span class="cal-num">${dia}</span>${i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}</button>`;
     }
     calEl.innerHTML = html;
     calEl.querySelectorAll<HTMLButtonElement>('.cal-dia').forEach((b) =>
@@ -531,7 +626,7 @@ async function iniciar() {
     if (!session) return telaAuth();
     const escala = await buscarEscala(session.user.id);
     if (escala) telaResultado(session, escala);
-    else telaWizard(session, null);
+    else telaOnboarding(session);
   };
 
   let recuperandoSenha = false;
