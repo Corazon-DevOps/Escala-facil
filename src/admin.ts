@@ -6,7 +6,7 @@ import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
 import { restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
 
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
-import { modeloPorId, infoDoDia, hoje, formatarCompleto, type Escala } from './escala';
+import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, proximasFolgas, diasAteFolga, type Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
 /** E-mails que enxergam o link "Admin" mesmo antes da migração rodar. */
@@ -302,7 +302,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v14-colaboradores';
+export const VERSAO_PAINEL = 'painel-v15-responsivo';
 
 
 /**
@@ -690,6 +690,8 @@ async function telaAdminInterna(
         </table>
         <p class="muted admin-vazio" id="admin-vazio" hidden>Ninguém encontrado com essa busca.</p>
       </div>
+      <div class="admin-cartoes" id="admin-cartoes" aria-label="Colaboradores"></div>
+      <p class="muted admin-vazio admin-vazio-cartao" id="admin-vazio-cartao" hidden>Ninguém encontrado com essa busca.</p>
       <p class="muted cal-dica">Toque num colaborador para ver os detalhes.</p>
     </section>
 
@@ -741,6 +743,8 @@ async function telaAdminInterna(
 
   // tabela com busca + ordenação
   const corpo = document.getElementById('admin-corpo') as HTMLTableSectionElement;
+  const cartoes = document.getElementById('admin-cartoes') as HTMLDivElement;
+  const vazioCartao = document.getElementById('admin-vazio-cartao') as HTMLParagraphElement;
   const vazio = document.getElementById('admin-vazio') as HTMLParagraphElement;
   const busca = document.getElementById('admin-busca') as HTMLInputElement;
   const ordenar = document.getElementById('admin-ordenar') as HTMLSelectElement;
@@ -755,6 +759,10 @@ async function telaAdminInterna(
   const desenharTabelaInterna = () => {
     if (colaboradoresPendentes) {
       vazio.hidden = true;
+      vazioCartao.hidden = true;
+      cartoes.innerHTML = Array.from({ length: 4 }, () => `
+        <div class="colab-cartao" aria-hidden="true"><span class="skel skel-rotulo"></span>
+        <span class="skel skel-rotulo curta"></span><span class="skel skel-rotulo"></span></div>`).join('');
       corpo.innerHTML = Array.from({ length: 4 }, () => `
         <tr aria-hidden="true"><td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td>
@@ -775,6 +783,7 @@ async function telaAdminInterna(
       }
     });
     vazio.hidden = lista.length > 0;
+    vazioCartao.hidden = lista.length > 0;
     corpo.innerHTML = lista.map((c) => `
       <tr data-colaborador="${c.user_id}" tabindex="0" role="button"
           aria-label="Detalhes de ${esc(c.nome)}">
@@ -787,10 +796,29 @@ async function telaAdminInterna(
         <td>${c.total_marcacoes}</td>
         <td class="colab-seta">→</td>
       </tr>`).join('');
-    corpo.querySelectorAll<HTMLElement>('[data-colaborador]').forEach((linha) => {
+    cartoes.innerHTML = lista.map((c) => `
+      <article class="colab-cartao" data-colaborador="${c.user_id}" tabindex="0" role="button"
+          aria-label="Detalhes de ${esc(c.nome)}">
+        <div class="colab-cartao-topo">
+          <span class="colab-avatar">${esc(iniciais(c.nome))}</span>
+          <span class="colab-cartao-id">
+            <strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : ''}</strong>
+            <small title="${esc(c.email)}">${esc(c.email)}</small>
+          </span>
+          <span class="colab-seta" aria-hidden="true">→</span>
+        </div>
+        <span class="colab-selo-modelo ${c.modelo ? '' : 'sem'}">${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</span>
+        <div class="colab-cartao-grade">
+          <div><span>Cadastro</span><strong>${dataBR(c.criado_em)}</strong></div>
+          <div><span>Último acesso</span><strong>${dataHoraBR(c.ultimo_acesso)}</strong></div>
+          <div><span>Marcações</span><strong>${c.total_marcacoes}</strong></div>
+          <div><span>E-mail</span><strong>${c.email_confirmado ? 'confirmado' : 'não confirmado'}</strong></div>
+        </div>
+      </article>`).join('');
+    app.querySelectorAll<HTMLElement>('[data-colaborador]').forEach((linha) => {
       const abrir = () => {
         const c = colaboradores.find((x) => x.user_id === linha.dataset.colaborador);
-        if (c) abrirDetalhe(c);
+        if (c) abrirDetalhe(c, session.user.email);
       };
       linha.addEventListener('click', abrir);
       linha.addEventListener('keydown', (e) => {
@@ -909,50 +937,85 @@ async function telaAdminInterna(
   }
 }
 
-function abrirDetalhe(c: Colaborador) {
-  try { abrirDetalheInterno(c); } catch (e) {
+function abrirDetalhe(c: Colaborador, emailAdmin?: string) {
+  try { abrirDetalheInterno(c, emailAdmin); } catch (e) {
     console.error('[admin] exceção no detalhe do colaborador:', e);
     window.alert(`Não consegui abrir os detalhes: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
-function abrirDetalheInterno(c: Colaborador) {
+function abrirDetalheInterno(c: Colaborador, emailAdmin?: string) {
   document.querySelector('.folha-fundo')?.remove();
-  let hojeTexto = 'Ainda não montou a escala.';
+  const ehAdmin = !!emailAdmin && c.email === emailAdmin;
+  let statusHoje = '';
+  let proximaFolga = '';
   if (c.modelo && c.data_inicio) {
-    const escala: Escala = {
-      nome: c.nome, modelo: c.modelo, etapa: c.etapa ?? 0, dataInicio: c.data_inicio,
-    };
+    const escala: Escala = { nome: c.nome, modelo: c.modelo, etapa: c.etapa ?? 0, dataInicio: c.data_inicio };
     const info = infoDoDia(escala, hoje());
     const modelo = modeloPorId(c.modelo);
-    hojeTexto = `Hoje está ${info.trabalhando ? 'trabalhando' : 'de folga'} ·
-      ${info.blocoRotulo} · dia ${info.diaNoTrecho} de ${info.totalTrecho} ·
-      posição ${info.posicaoCiclo}/${info.cicloTotal} do ciclo (${modelo.descricao}).`;
+    statusHoje = `<div class="detalhe-status ${info.trabalhando ? 'trabalho' : 'folga'}">
+      <span class="detalhe-status-icone" aria-hidden="true">${info.trabalhando ? '◐' : '☀'}</span>
+      <span><strong>Hoje está ${info.trabalhando ? 'trabalhando' : 'de folga'}</strong>
+      <small>${esc(info.blocoRotulo)} · dia ${info.diaNoTrecho} de ${info.totalTrecho} · posição ${info.posicaoCiclo}/${info.cicloTotal} do ciclo · ${esc(modelo.descricao)}</small></span>
+    </div>`;
+    const faixas = proximasFolgas(escala, 1);
+    if (faixas.length) {
+      const f = faixas[0];
+      const em = diasAteFolga(escala);
+      proximaFolga = `<div><span>${info.trabalhando ? 'Próxima folga' : 'Folga atual até'}</span><strong>${
+        info.trabalhando
+          ? `${formatarDia(f.inicio)}${f.dias > 1 ? ` a ${formatarDia(f.fim)}` : ''} · ${em === 1 ? 'amanhã' : `em ${em} dias`}`
+          : formatarDia(f.fim)
+      }</strong></div>`;
+    }
+  } else {
+    statusHoje = `<div class="detalhe-status sem"><span class="detalhe-status-icone" aria-hidden="true">○</span>
+      <span><strong>Ainda não montou a escala</strong><small>Cadastrou a conta, mas não configurou modelo/etapa.</small></span></div>`;
   }
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo';
-  fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true" aria-label="Detalhes do colaborador">
+  fundo.innerHTML = `<div class="folha folha-colaborador" role="dialog" aria-modal="true" aria-label="Detalhes de ${esc(c.nome)}">
     <span class="folha-alca" aria-hidden="true"></span>
     <button class="folha-fechar" aria-label="Fechar">✕</button>
-    <p class="kicker">Colaborador</p>
-    <h2 class="folha-titulo">${esc(c.nome)}</h2>
-    <p class="muted">${esc(c.email)} · e-mail ${c.email_confirmado ? 'confirmado' : 'não confirmado'}</p>
+    <div class="detalhe-cabeca">
+      <span class="colab-avatar grande">${esc(iniciais(c.nome))}</span>
+      <div class="detalhe-id">
+        <p class="kicker">Colaborador</p>
+        <h2 class="folha-titulo">${esc(c.nome)}</h2>
+        <p class="detalhe-email" title="${esc(c.email)}">${esc(c.email)}</p>
+        <div class="detalhe-selos">
+          ${ehAdmin ? '<span class="selo">você · admin</span>' : ''}
+          <span class="colab-selo-modelo ${c.modelo ? '' : 'sem'}">${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</span>
+          <span class="detalhe-selo-suave">e-mail ${c.email_confirmado ? 'confirmado' : 'não confirmado'}</span>
+        </div>
+      </div>
+    </div>
+    ${statusHoje}
     <div class="admin-detalhe">
-      <div><span>Cadastro</span><strong>${dataBR(c.criado_em)}</strong></div>
-      <div><span>Último acesso</span><strong>${dataHoraBR(c.ultimo_acesso)}</strong></div>
       <div><span>Modelo de escala</span><strong>${esc(nomeModelo(c.modelo))}</strong></div>
       <div><span>Etapa / início</span><strong>${c.modelo ? `${(c.etapa ?? 0) + 1}ª etapa · desde ${dataBR(c.data_inicio)}` : '—'}</strong></div>
-      <div><span>Marcações</span><strong>${c.total_marcacoes} (${c.banco_horas} banco de horas · ${c.eventos} eventos)</strong></div>
+      ${proximaFolga}
+      <div><span>Marcações</span><strong>${c.total_marcacoes} no total</strong><small>${c.banco_horas} banco de horas · ${c.eventos} eventos</small></div>
+      <div><span>Cadastro</span><strong>${dataBR(c.criado_em)}</strong></div>
+      <div><span>Último acesso</span><strong>${dataHoraBR(c.ultimo_acesso)}</strong></div>
+      <div><span>Escala criada</span><strong>${dataHoraBR(c.escala_criada_em)}</strong></div>
       <div><span>Escala atualizada</span><strong>${dataHoraBR(c.escala_atualizada_em)}</strong></div>
     </div>
-    <p class="conferencia">${esc(hojeTexto)}</p>
+    <button class="btn btn-dark detalhe-fechar-btn" type="button">Fechar</button>
   </div>`;
   document.body.appendChild(fundo);
+  document.body.classList.add('sem-rolagem');
   requestAnimationFrame(() => fundo.classList.add('aberta'));
   const fechar = () => {
     fundo.classList.remove('aberta');
+    document.body.classList.remove('sem-rolagem');
+    document.removeEventListener('keydown', aoTeclar);
     setTimeout(() => fundo.remove(), 220);
   };
+  const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', aoTeclar);
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
   fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
+  fundo.querySelector('.detalhe-fechar-btn')?.addEventListener('click', fechar);
+  (fundo.querySelector('.folha-fechar') as HTMLButtonElement | null)?.focus();
 }

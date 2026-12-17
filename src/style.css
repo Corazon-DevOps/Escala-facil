@@ -526,3 +526,58 @@ html.app-instalado .btn-instalar-largo{display:none}
 .admin-diagnostico{list-style:none;margin:6px 0 14px;padding:10px 14px;border:1px dashed var(--line,#ddd);border-radius:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.7;color:var(--muted);word-break:break-word}
 .admin-diagnostico:empty{display:none}
 .admin-diagnostico li::before{content:'✓ ';color:var(--sea,#14665a)}
+
+/* admin responsivo v15: cartões no mobile, tabela no desktop */
+.admin-cartoes{display:none}
+.admin-vazio-cartao{display:none}
+body.sem-rolagem{overflow:hidden}
+.colab-selo-modelo{display:inline-flex;align-items:center;border:1px solid #b9d8cb;background:#e2f0ea;
+  color:#0f4d42;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.colab-selo-modelo.sem{border-color:var(--line);background:#fff;color:var(--muted)}
+.colab-avatar.grande{width:64px;height:64px;font-size:21px}
+.detalhe-cabeca{display:flex;gap:16px;align-items:flex-start;min-width:0}
+.detalhe-id{min-width:0;flex:1}
+.detalhe-id .folha-titulo{margin:2px 0 4px;overflow-wrap:anywhere}
+.detalhe-email{color:var(--muted);margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detalhe-selos{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.detalhe-selo-suave{font-size:12.5px;color:var(--muted);border:1px solid var(--line);
+  border-radius:999px;padding:4px 11px;background:#fff}
+.detalhe-status{display:flex;gap:14px;align-items:center;margin:20px 0 4px;padding:16px 18px;
+  border-radius:18px;border:1px solid var(--line);background:#fff}
+.detalhe-status.folga{background:linear-gradient(140deg,#fdf3ec,#e2f0ea);border-color:#e8c491}
+.detalhe-status.trabalho{background:linear-gradient(140deg,#fff,#f4efe4)}
+.detalhe-status strong{display:block;font-size:17px}
+.detalhe-status small{display:block;color:var(--muted);margin-top:3px;line-height:1.45}
+.detalhe-status-icone{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  font-size:21px;background:#fff;border:1px solid var(--line);color:#e8871e}
+.detalhe-fechar-btn{width:100%;margin-top:6px}
+.admin-detalhe small{color:var(--muted)}
+.folha-colaborador{box-sizing:border-box}
+@media(max-width:760px){
+  .admin-tabela-wrap{display:none}
+  .admin-cartoes{display:grid;gap:14px;margin-top:20px}
+  .admin-vazio-cartao{display:block}
+  .admin-vazio-cartao[hidden]{display:none}
+  .admin-ferramentas{flex-direction:column;width:100%}
+  .admin-ferramentas input[type="search"],.admin-ferramentas select{width:100%;box-sizing:border-box}
+  .cal-topo{flex-direction:column;align-items:stretch;gap:14px}
+  .colab-cartao{background:var(--surface);border:1px solid var(--line);border-radius:20px;
+    padding:18px;box-shadow:var(--shadow);cursor:pointer;animation:subir .4s ease both;
+    display:grid;gap:13px;min-width:0;box-sizing:border-box}
+  .colab-cartao:active{background:#fdf3ec}
+  .colab-cartao:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .colab-cartao-topo{display:flex;align-items:center;gap:13px;min-width:0}
+  .colab-cartao-id{display:grid;min-width:0;flex:1;gap:2px}
+  .colab-cartao-id strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .colab-cartao-id small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .colab-cartao .colab-selo-modelo{justify-self:start}
+  .colab-cartao-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .colab-cartao-grade div{background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:11px 13px;display:grid;gap:2px;min-width:0}
+  .colab-cartao-grade span{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}
+  .colab-cartao-grade strong{font-size:14.5px;overflow-wrap:anywhere}
+  .admin-detalhe{grid-template-columns:1fr 1fr}
+  .detalhe-cabeca{gap:13px}
+  .colab-avatar.grande{width:54px;height:54px;font-size:18px}
+}
+@media(max-width:380px){.admin-detalhe{grid-template-columns:1fr}}
