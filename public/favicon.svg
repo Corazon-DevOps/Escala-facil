@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="mar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10584c"/><stop offset="1" stop-color="#0a3f36"/>
+    </linearGradient>
+    <linearGradient id="sol" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8c478"/><stop offset="1" stop-color="#e87d2e"/>
+    </linearGradient>
+    <clipPath id="cantos"><rect width="512" height="512" rx="115"/></clipPath>
+  </defs>
+  <g clip-path="url(#cantos)">
+    <rect width="512" height="512" fill="url(#mar)"/>
+    <circle cx="256" cy="215" r="131" fill="none" stroke="#f6f4ef" stroke-opacity=".55" stroke-width="6"/>
+    <circle cx="256" cy="215" r="95" fill="url(#sol)"/>
+    <path d="M0 376 Q128 346 256 376 T512 376 V512 H0 Z" fill="#d6e9e0"/>
+    <path d="M0 407 Q128 372 256 407 T512 407 V512 H0 Z" fill="#549e8f"/>
+    <path d="M0 443 Q128 412 256 443 T512 443 V512 H0 Z" fill="#072e27"/>
+  </g>
+</svg>
