@@ -923,15 +923,21 @@ async function iniciar() {
   telaCarregando();
 
   let sessaoEmTratamento = '';
+  let ultimaChaveTratada = '';
   const tratarSessao = async (session: Session | null) => {
     const chave = `${session?.user.id ?? 'anon'}:${location.hash}`;
-    if (chave === sessaoEmTratamento) {
+    // SIGNED_IN repetido (foco/visibilidade/recuperação de sessão) com o
+    // mesmo usuário e mesma tela não deve reabrir o painel e resetar o
+    // skeleton/prazo — era um caminho para o "abrindo…" aparentemente
+    // infinito. Só reprocessa se usuário ou hash mudarem.
+    if (chave === sessaoEmTratamento || (session && chave === ultimaChaveTratada)) {
       console.info('[escala] tratarSessao duplicado ignorado:', chave);
       return;
     }
     sessaoEmTratamento = chave;
     try {
       await tratarSessaoInterno(session);
+      ultimaChaveTratada = session ? chave : '';
     } finally {
       if (sessaoEmTratamento === chave) sessaoEmTratamento = '';
     }

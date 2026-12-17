@@ -233,6 +233,11 @@ export interface ContextoAdmin {
 // sessão disparar duas aberturas), respostas atrasadas da abertura velha
 // não sobrescrevem a tela nova.
 let geracaoPainel = 0;
+// Trava anti-reentrada: SIGNED_IN repetido (foco/visibilidade), boot e
+// clique podem chamar telaAdmin várias vezes; cada chamada resetava o
+// skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
+let painelCarregandoPara: string | null = null;
+export const VERSAO_PAINEL = 'painel-v7-seguranca-10s';
 
 
 /**
@@ -265,19 +270,64 @@ async function chamarPainel<T>(
   return resp;
 }
 
-export async function telaAdmin(app: HTMLElement, session: Session, ctx: ContextoAdmin) {
+export async function telaAdmin(
+  app: HTMLElement, session: Session, ctx: ContextoAdmin, forcar = false,
+) {
+  if (!forcar && painelCarregandoPara === session.user.id) {
+    console.warn('[admin] abertura duplicada ignorada (painel já carregando)');
+    return;
+  }
+  painelCarregandoPara = session.user.id;
   const geracao = ++geracaoPainel;
   const vigente = () => geracao === geracaoPainel;
   // Prazo GLOBAL do painel: 10s no total (eh_admin + dados), não por chamada.
-  const prazoFinal = Date.now() + 10_000;
+  const inicio = Date.now();
+  const prazoFinal = inicio + 10_000;
   const restante = () => Math.max(1, prazoFinal - Date.now());
-  console.info('[admin] abrindo painel para', session.user.email);
+  let etapa = 'iniciando';
+  let encerrado = false;
+  console.info('[admin]', VERSAO_PAINEL, 'abrindo painel para', session.user.email);
   const moldura = (conteudo: string) => {
     app.innerHTML = `${ctx.cabecalho(ctx.botaoSair())}
     <main class="admin">${conteudo}</main>${ctx.rodape()}`;
     ctx.ligarSair();
     document.getElementById('admin-voltar')?.addEventListener('click', ctx.voltar);
   };
+  const encerrar = () => {
+    encerrado = true;
+    if (painelCarregandoPara === session.user.id) painelCarregandoPara = null;
+    window.clearTimeout(relogioSeguranca);
+    window.clearInterval(contador);
+  };
+  // TIMER DE SEGURANÇA independente de qualquer promise: se em 10s a tela
+  // ainda estiver no skeleton, força o erro. Mesmo que fetch/refresh/race
+  // travem por baixo, o usuário nunca fica preso no "abrindo…".
+  const relogioSeguranca = window.setTimeout(() => {
+    if (encerrado || !vigente()) return;
+    console.error('[admin] timer de segurança disparou na etapa:', etapa);
+    encerrar();
+    geracaoPainel++; // invalida respostas atrasadas desta abertura
+    moldura(`
+      <section class="cartao estreito admin-negado">
+        <p class="kicker">Área do admin</p>
+        <h2>O painel demorou demais</h2>
+        <p class="muted">Passaram 10 segundos na etapa “${esc(etapa)}” sem o banco
+        concluir. Toque em “Tentar de novo”; se repetir, feche e reabra o app
+        para pegar a versão mais nova.</p>
+        <p class="muted"><small>${VERSAO_PAINEL}</small></p>
+        <div class="acoes">
+          <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
+          <button class="btn btn-dark" id="admin-recarregar">Tentar de novo</button>
+        </div>
+      </section>`);
+    document.getElementById('admin-recarregar')?.addEventListener('click', () => {
+      void telaAdmin(app, session, ctx, true);
+    });
+  }, 10_000);
+  const contador = window.setInterval(() => {
+    const el = document.getElementById('admin-tempo');
+    if (el) el.textContent = `${Math.floor((Date.now() - inicio) / 1000)}s`;
+  }, 500);
 
   // Skeleton elegante enquanto o banco responde — nunca tela morta.
   moldura(`
@@ -286,7 +336,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
       <div class="skel skel-titulo"></div>
       <div class="skel skel-titulo curta"></div>
       <p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span>
-        Abrindo o painel… buscando os números no banco.</p>
+        Abrindo o painel… buscando os números no banco. <span id="admin-tempo">0s</span> <small>(${VERSAO_PAINEL})</small></p>
       <div class="stats admin-stats">
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
@@ -297,6 +347,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     </section>`);
 
   const telaErro = (titulo: string, texto: string) => {
+    encerrar();
     moldura(`
       <section class="cartao estreito admin-negado">
         <p class="kicker">Área do admin</p>
@@ -308,7 +359,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
         </div>
       </section>`);
     document.getElementById('admin-recarregar')?.addEventListener('click', () => {
-      void telaAdmin(app, session, ctx);
+      void telaAdmin(app, session, ctx, true);
     });
   };
 
@@ -320,6 +371,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
 
   // Porta de verdade: o banco decide. Com tempo limite: se a rede travar,
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
+  etapa = 'verificando acesso (eh_admin)';
   const { data: souAdmin, error: erroAdmin } = await chamarPainel<boolean>(
     session, 'rpc/eh_admin', {}, restante, 'admin: eh_admin',
   );
@@ -334,6 +386,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     return;
   }
   if (!migracaoFaltando && souAdmin !== true) {
+    encerrar();
     moldura(`
       <section class="cartao estreito admin-negado">
         <p class="kicker">Área do admin</p>
@@ -348,6 +401,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
 
   if (migracaoFaltando) {
     if (!emailEhAdmin(session.user.email)) {
+      encerrar();
       moldura(`
         <section class="cartao estreito admin-negado">
           <p class="kicker">Área do admin</p>
@@ -358,6 +412,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
         </section>`);
       return;
     }
+    encerrar();
     moldura(`
       <section class="admin-hero">
         <p class="eyebrow"><span class="dot"></span> painel administrativo</p>
@@ -380,11 +435,12 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
         </div>
       </section>`);
     document.getElementById('admin-recarregar')?.addEventListener('click', () => {
-      void telaAdmin(app, session, ctx);
+      void telaAdmin(app, session, ctx, true);
     });
     return;
   }
 
+  etapa = 'buscando resumo e colaboradores';
   const [resumoResp, colabResp, planosResp, anunciosResp] = await Promise.all([
     chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo'),
     chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores'),
@@ -434,6 +490,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     <div class="stat admin-kpi"><span class="stat-num" data-contar="${valor}">0</span>
       <span class="stat-rotulo">${rotulo}</span><small class="kpi-detalhe">${detalhe}</small></div>`;
 
+  encerrar();
   moldura(`
     <section class="admin-hero">
       <p class="eyebrow"><span class="dot"></span> painel administrativo · ${esc(formatarCompleto(hoje()))}</p>
@@ -532,7 +589,7 @@ export async function telaAdmin(app: HTMLElement, session: Session, ctx: Context
     contarAte(el, Number(el.dataset.contar ?? 0)));
   ligarTooltips(app);
   document.getElementById('admin-atualizar')?.addEventListener('click', () => {
-    void telaAdmin(app, session, ctx);
+    void telaAdmin(app, session, ctx, true);
   });
 
   // tabela com busca + ordenação
