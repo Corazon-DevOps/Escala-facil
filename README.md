@@ -1,1 +1,87 @@
-# Escala-facil
+# Calculadora de Escala
+
+Página web com login onde cada pessoa salva a própria escala de trabalho
+(padrão **6x2 · 6x2 · 6x2 · 5x3**, ciclo de 32 dias — e também 6x1, 5x2 e 12x36)
+e vê, ao entrar, se hoje é trabalho ou folga, a posição no ciclo, a próxima
+folga e um calendário mensal completo.
+
+**Stack:** Vite + TypeScript (sem framework) + Supabase (Auth e Postgres com RLS).
+Deploy pensado para a Vercel.
+
+## Passo a passo para colocar no ar
+
+### 1. Criar o projeto no Supabase
+
+1. Acesse [supabase.com](https://supabase.com) e crie uma conta (pode ser com o GitHub).
+2. **New project**: dê um nome (ex.: `escala-app`), crie uma senha forte para o
+   banco (guarde essa senha) e escolha a região **South America (São Paulo)**.
+3. Aguarde o projeto terminar de provisionar (1–2 minutos).
+
+### 2. Criar a tabela
+
+1. No menu lateral, abra **SQL Editor → New query**.
+2. Cole todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**.
+3. Deve aparecer "Success". Isso cria a tabela `public.escalas` com segurança
+   por linha (RLS): cada usuário só acessa a própria escala.
+
+### 3. Pegar a URL e a chave pública
+
+1. **Settings → API** (em projetos novos: **Settings → API Keys**).
+2. Copie a **Project URL** e a chave **`anon` `public`**.
+3. ⚠️ Use só a chave **anon**. A `service_role` é secreta e **nunca** vai
+   para o navegador nem para o GitHub.
+
+### 4. (Recomendado) Ajustar a confirmação de e-mail
+
+Por padrão, o Supabase manda um e-mail de confirmação no cadastro. Para uso
+interno (você e colegas), o mais prático é desligar:
+
+**Authentication → Sign In / Providers → Email → Confirm email: desligado.**
+
+Assim a pessoa cria a conta e já entra direto. Se preferir manter a
+confirmação, a página avisa o usuário para confirmar o e-mail antes de entrar
+— só lembre que o plano gratuito tem limite baixo de e-mails por hora.
+
+### 5. Subir o código no GitHub
+
+1. Crie um repositório novo (ex.: `escala-app`) — pode ser público, **não há
+   nenhuma chave no código**.
+2. Envie os arquivos deste projeto para a branch `main`
+   (o `.env` fica de fora pelo `.gitignore`).
+
+### 6. Importar na Vercel
+
+1. Na Vercel: **Add New → Project → Import** o repositório `escala-app`.
+2. Framework preset: **Vite** (ela detecta sozinha).
+   Build command `npm run build`, output directory `dist`.
+3. Antes de clicar em Deploy, abra **Environment Variables** e cadastre:
+
+   | Nome | Valor |
+   |---|---|
+   | `VITE_SUPABASE_URL` | a Project URL do passo 3 |
+   | `VITE_SUPABASE_ANON_KEY` | a chave anon public do passo 3 |
+
+4. **Deploy**. Ao abrir o endereço, crie sua conta, responda os 4 passos
+   (nome → modelo → etapa → dia que a etapa começou) e pronto: nas próximas
+   visitas você entra e já cai direto no resultado.
+
+> Se você esquecer as variáveis, a página mostra um aviso amigável pedindo a
+> configuração. Depois de cadastrá-las, faça um **Redeploy** para valerem.
+
+## Rodar localmente
+
+```bash
+npm install
+cp .env.example .env   # preencha com a URL e a chave anon do seu Supabase
+npm run dev
+```
+
+## Como o cálculo funciona
+
+- **Padrão Ambev:** blocos de 6 trabalho + 2 folga, 6+2, 6+2 e 5+3.
+  Ciclo total de **32 dias** (23 trabalhados, 9 de folga), repetindo para sempre.
+- A pessoa informa em qual **etapa** está (1ª, 2ª ou 3ª semana 6x2, ou a
+  semana 5x3) e o **dia em que essa etapa começou** (primeiro dia de trabalho
+  do bloco). Com isso a posição exata no ciclo é conhecida e qualquer data —
+  passada ou futura — é calculada por aritmética de dias, sem erro de fuso.
+- A escala fica salva na tabela `escalas`, uma por usuário, protegida por RLS.
