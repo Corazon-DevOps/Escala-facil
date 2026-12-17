@@ -237,7 +237,7 @@ let geracaoPainel = 0;
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v8-sequencial-20s';
+export const VERSAO_PAINEL = 'painel-v9-monetizacao-background-20s';
 
 
 /**
@@ -466,7 +466,8 @@ export async function telaAdmin(
   let colabResp: Resposta<Colaborador[]>;
   let planosResp: Resposta<Plano[]>;
   let anunciosResp: Resposta<EspacoAnuncio[]>;
-  if (!unicoResp.error && unicoResp.data?.resumo) {
+  const veioUnico = !unicoResp.error && !!unicoResp.data?.resumo;
+  if (veioUnico && unicoResp.data) {
     resumoResp = { data: unicoResp.data.resumo, error: null };
     colabResp = { data: unicoResp.data.colaboradores ?? [], error: null };
     planosResp = { data: unicoResp.data.planos ?? [], error: null };
@@ -482,25 +483,11 @@ export async function telaAdmin(
     marcarEtapa('buscando colaboradores (admin_colaboradores)');
     colabResp = await chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores');
     if (!vigente()) return;
-    // Planos/anúncios são opcionais: falha neles não derruba o painel.
-    marcarEtapa('buscando planos (opcional)');
-    planosResp = await chamarPainel<Plano[]>(session,
-      'planos?select=id,nome,descricao,preco_centavos,moeda,ativo&order=preco_centavos.asc',
-      undefined, restante, 'admin: planos');
-    if (planosResp.error) {
-      console.warn('[admin] planos opcional falhou:', planosResp.error.message);
-      planosResp = { data: [], error: null };
-    }
-    if (!vigente()) return;
-    marcarEtapa('buscando espaços de anúncio (opcional)');
-    anunciosResp = await chamarPainel<EspacoAnuncio[]>(session,
-      'espacos_anuncio?select=id,nome,rede,ativo&order=id.asc',
-      undefined, restante, 'admin: espacos_anuncio');
-    if (anunciosResp.error) {
-      console.warn('[admin] anuncios opcional falhou:', anunciosResp.error.message);
-      anunciosResp = { data: [], error: null };
-    }
-    if (!vigente()) return;
+    // Monetização FORA do caminho principal (v9): planos/espacos_anuncio
+    // penduraram o render no retesto logado mesmo sendo "opcionais".
+    // Renderiza com placeholders e busca depois, em background.
+    planosResp = { data: [], error: null };
+    anunciosResp = { data: [], error: null };
   }
   if (!vigente()) return;
   console.info('[admin] dados ->',
@@ -610,20 +597,24 @@ export async function telaAdmin(
       <div class="admin-grade">
         <article class="cartao admin-cartao">
           <p class="kicker">Planos</p>
+          <div id="monet-planos">
           ${planos.length ? planos.map((p) => `
             <div class="monet-linha">
               <span><strong>${esc(p.nome)}</strong><small>${esc(p.descricao)}</small></span>
               <span class="monet-preco">${p.preco_centavos === 0 ? 'Grátis' : `R$ ${(p.preco_centavos / 100).toFixed(2).replace('.', ',')}`}</span>
               <span class="monet-estado ${p.ativo ? 'ligado' : ''}">${p.ativo ? 'ativo' : 'em breve'}</span>
             </div>`).join('') : '<p class="muted">Planos aparecem aqui após a migração.</p>'}
+          </div>
         </article>
         <article class="cartao admin-cartao">
           <p class="kicker">Espaços de anúncio</p>
+          <div id="monet-anuncios">
           ${anuncios.length ? anuncios.map((a) => `
             <div class="monet-linha">
               <span><strong>${esc(a.nome)}</strong><small>${a.rede ? esc(a.rede) : 'rede ainda não definida'}</small></span>
               <span class="monet-estado ${a.ativo ? 'ligado' : ''}">${a.ativo ? 'ligado' : 'desligado'}</span>
             </div>`).join('') : '<p class="muted">Espaços aparecem aqui após a migração.</p>'}
+          </div>
           <p class="muted monet-nota">Nenhum anúncio é exibido hoje. Ligar um espaço
           aqui no futuro não muda nada para quem já usa, até você aprovar.</p>
         </article>
@@ -688,6 +679,42 @@ export async function telaAdmin(
   busca.addEventListener('input', desenharTabela);
   ordenar.addEventListener('change', desenharTabela);
   desenharTabela();
+
+  // Monetização em background: nunca bloqueia o painel. Timeout curto,
+  // falha silenciosa (mantém placeholders).
+  if (!veioUnico) {
+    const fundo = async () => {
+      const prazoBg = () => 4_000;
+      const [pr, ar] = await Promise.all([
+        chamarPainel<Plano[]>(session,
+          'planos?select=id,nome,descricao,preco_centavos,moeda,ativo&order=preco_centavos.asc',
+          undefined, prazoBg, 'admin: planos (background)').catch(() => null),
+        chamarPainel<EspacoAnuncio[]>(session,
+          'espacos_anuncio?select=id,nome,rede,ativo&order=id.asc',
+          undefined, prazoBg, 'admin: espacos_anuncio (background)').catch(() => null),
+      ]);
+      if (!vigente()) return;
+      const elPlanos = document.getElementById('monet-planos');
+      if (elPlanos && pr?.data?.length) {
+        elPlanos.innerHTML = pr.data.map((p) => `
+            <div class="monet-linha">
+              <span><strong>${esc(p.nome)}</strong><small>${esc(p.descricao)}</small></span>
+              <span class="monet-preco">${p.preco_centavos === 0 ? 'Grátis' : `R$ ${(p.preco_centavos / 100).toFixed(2).replace('.', ',')}`}</span>
+              <span class="monet-estado ${p.ativo ? 'ligado' : ''}">${p.ativo ? 'ativo' : 'em breve'}</span>
+            </div>`).join('');
+      }
+      const elAnuncios = document.getElementById('monet-anuncios');
+      if (elAnuncios && ar?.data?.length) {
+        elAnuncios.innerHTML = ar.data.map((a) => `
+            <div class="monet-linha">
+              <span><strong>${esc(a.nome)}</strong><small>${a.rede ? esc(a.rede) : 'rede ainda não definida'}</small></span>
+              <span class="monet-estado ${a.ativo ? 'ligado' : ''}">${a.ativo ? 'ligado' : 'desligado'}</span>
+            </div>`).join('');
+      }
+      console.info('[admin] monetização background:', pr?.data?.length ?? 0, 'planos,', ar?.data?.length ?? 0, 'anúncios');
+    };
+    void fundo();
+  }
 }
 
 function abrirDetalhe(c: Colaborador) {
