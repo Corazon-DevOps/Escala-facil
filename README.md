@@ -116,3 +116,24 @@ O Escala Fácil pode ser instalado na tela inicial do celular:
   discreta **Instalar app** saindo da lateral da tela (e **Instalar
   aplicativo** na tela principal). Depois de instalado e aberto como
   aplicativo, o convite e a aba somem.
+
+## Área do admin
+
+Quem administra o app enxerga um link **Admin** no topo (e pode abrir
+direto pelo endereço com `#admin` no final). O painel mostra KPIs
+(colaboradores, novos na semana, escalas configuradas, marcações),
+gráficos animados (cadastros por dia, modelos mais usados, marcações por
+tipo), a lista de colaboradores com busca/ordenação/detalhe e a seção
+**Monetização (em breve)** com planos e espaços de anúncio — estrutura
+pronta, tudo desligado, sem cobrança.
+
+Para ativar, rode a migração
+`supabase/migrations/20261217020000_admin_e_monetizacao.sql` no
+**SQL Editor** do Supabase. Ela cria a tabela `public.admins` (com
+`eclesia082@gmail.com` como admin), as funções seguras `eh_admin()`,
+`admin_colaboradores()` e `admin_resumo()` — que só retornam dados se o
+e-mail de quem chama estiver em `admins` — e as tabelas `planos`,
+`assinaturas` e `espacos_anuncio` com RLS. Para dar acesso a outra
+pessoa depois, basta inserir o e-mail dela em `public.admins` pelo
+Table Editor/SQL. Usuários comuns não veem o link e, se tentarem abrir
+`#admin`, recebem "acesso negado" (o banco também nega os dados).

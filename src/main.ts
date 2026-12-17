@@ -21,6 +21,7 @@ import {
 } from './escala';
 import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
+import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -541,13 +542,43 @@ function resumoConferencia(r: Rascunho): string {
 
 // ---------- Resultado ----------
 
+// Estado para a área do admin: quem está logado e se pode ver o painel.
+// Quem decide o acesso de verdade é o banco (RPCs admin_*); aqui é só a porta.
+let sessaoAtual: Session | null = null;
+let escalaAtual: Escala | null = null;
+let souAdmin = false;
+
 function botaoSair(): string {
-  return '<button class="link sair" id="sair">Sair</button>';
+  const admin = souAdmin
+    ? '<a class="link-admin" href="#admin" id="ir-admin">☀️ Admin</a>'
+    : '';
+  return `<span class="nav-acoes">${admin}<button class="link sair" id="sair">Sair</button></span>`;
 }
 
 function ligarSair() {
   document.getElementById('sair')?.addEventListener('click', async () => {
+    if (location.hash === '#admin') history.replaceState(null, '', location.pathname);
     await supabase?.auth.signOut();
+  });
+  document.getElementById('ir-admin')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!sessaoAtual) return;
+    history.replaceState(null, '', '#admin');
+    void abrirAdmin(sessaoAtual);
+  });
+}
+
+async function abrirAdmin(session: Session) {
+  await telaAdmin(app, session, {
+    cabecalho,
+    rodape,
+    botaoSair,
+    ligarSair,
+    voltar: () => {
+      history.replaceState(null, '', location.pathname);
+      if (escalaAtual) telaResultado(session, escalaAtual);
+      else telaOnboarding(session);
+    },
   });
 }
 
@@ -576,6 +607,7 @@ async function carregarMarcacoes(userId: string) {
 }
 
 function telaResultado(session: Session, escala: Escala) {
+  escalaAtual = escala;
   const modelo = modeloPorId(escala.modelo);
   const info = infoDoDia(escala, hoje());
   const tot = totais(modelo);
@@ -880,8 +912,16 @@ async function iniciar() {
   telaCarregando();
 
   const tratarSessao = async (session: Session | null) => {
-    if (!session) return telaAuth();
+    sessaoAtual = session;
+    if (!session) {
+      souAdmin = false;
+      escalaAtual = null;
+      return telaAuth();
+    }
+    souAdmin = emailEhAdmin(session.user.email) || (await verificarAdmin(session));
     const escala = await buscarEscala(session.user.id);
+    escalaAtual = escala;
+    if (location.hash === '#admin') return abrirAdmin(session);
     if (escala) telaResultado(session, escala);
     else telaOnboarding(session);
   };
