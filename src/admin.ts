@@ -3,7 +3,7 @@
 // dados se o e-mail do JWT estiver em public.admins (ver migração
 // 20261217020000). Aqui a gente só mostra/esconde a porta.
 import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
-import { consultar, restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
+import { restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
 
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, type Escala } from './escala';
@@ -237,14 +237,21 @@ let geracaoPainel = 0;
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v11-proxy';
+export const VERSAO_PAINEL = 'painel-v12-simples';
 
 
 /**
- * Chamada REST do painel com o token já em memória. Em 401 (token vencido),
- * tenta UM refresh com timeout e repete uma vez — nunca espera o Auth para
- * começar, e nunca passa do prazo global do painel.
+ * Chamada REST do painel com o token já em memória, via proxy same-origin.
+ * SEM refresh automático em 401 (v12): o refresh podia pendurar e segurar
+ * a etapa inteira. Token vencido vira erro claro "sessão expirada".
+ * Retorna também status HTTP e duração, para o diagnóstico visível.
  */
+export interface RespostaPainel<T> extends Resposta<T> {
+  status?: number;
+  ms: number;
+  caminho: string;
+}
+
 async function chamarPainel<T>(
   session: Session,
   caminho: string,
@@ -252,23 +259,14 @@ async function chamarPainel<T>(
   restante: () => number,
   rotulo: string,
   maxMs = 12_000,
-): Promise<Resposta<T>> {
-  const limite = () => Math.min(maxMs, restante());
-  let token = session.access_token || tokenSalvo();
-  let resp = await restPainel<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
-  if (resp.status === 401 && supabase && restante() > 1_500) {
-    console.warn('[admin] 401 em', rotulo, '— tentando refresh único');
-    const refresh = await consultar<{ session: Session | null }>(
-      () => supabase!.auth.refreshSession(),
-      Math.min(5_000, restante()),
-      'admin: refresh',
-    );
-    token = refresh.data?.session?.access_token ?? tokenSalvo();
-    if (token && restante() > 500) {
-      resp = await restPainel<T>(CONFIG_REST, caminho, token, limite(), `${rotulo} (retry)`, corpo);
-    }
-  }
-  return resp;
+): Promise<RespostaPainel<T>> {
+  const limite = Math.min(maxMs, restante());
+  const token = session.access_token || tokenSalvo();
+  const t0 = Date.now();
+  const resp = await restPainel<T>(CONFIG_REST, caminho, token, limite, rotulo, corpo);
+  const ms = Date.now() - t0;
+  console.info('[admin]', caminho, '->', resp.status ?? (resp.error?.timeout ? 'timeout' : 'sem status'), `${ms}ms`);
+  return { ...resp, ms, caminho };
 }
 
 export async function telaAdmin(
@@ -292,6 +290,21 @@ export async function telaAdmin(
     if (el) el.textContent = nova;
     console.info('[admin] etapa:', nova, `${Math.floor((Date.now() - inicio) / 1000)}s`);
   };
+  // Diagnóstico visível (v12): cada etapa concluída aparece no skeleton
+  // com status HTTP e ms — o print mostra exatamente onde parou.
+  const diagnostico: string[] = [];
+  const registrarDiag = (linha: string) => {
+    diagnostico.push(linha);
+    const el = document.getElementById('admin-diagnostico');
+    if (el) el.innerHTML = diagnostico.map((d) => `<li>${esc(d)}</li>`).join('');
+    console.info('[admin] diag:', linha);
+  };
+  const diagResp = <T,>(rotulo: string, resp: RespostaPainel<T>) => {
+    const status = resp.status ?? (resp.error?.timeout ? 'timeout' : 'erro de rede');
+    registrarDiag(`${rotulo} → HTTP ${status} em ${resp.ms}ms${resp.error ? ` (${resp.error.message})` : ''}`);
+  };
+  const diagHtml = () => diagnostico.length
+    ? `<p class="muted"><small>Diagnóstico: ${diagnostico.map(esc).join(' · ')}</small></p>` : '';
   let encerrado = false;
   console.info('[admin]', VERSAO_PAINEL, 'abrindo painel para', session.user.email);
   const moldura = (conteudo: string) => {
@@ -321,6 +334,7 @@ export async function telaAdmin(
         <p class="muted">Passaram 20 segundos na etapa “${esc(etapa)}” sem o banco
         concluir. Toque em “Tentar de novo”; se repetir, feche e reabra o app
         para pegar a versão mais nova.</p>
+        ${diagHtml()}
         <p class="muted"><small>${VERSAO_PAINEL}</small></p>
         <div class="acoes">
           <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
@@ -344,6 +358,7 @@ export async function telaAdmin(
       <div class="skel skel-titulo curta"></div>
       <p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span>
         Abrindo o painel… <span id="admin-etapa">verificando acesso</span>. <span id="admin-tempo">0s</span> <small>(${VERSAO_PAINEL})</small></p>
+      <ul class="admin-diagnostico" id="admin-diagnostico" aria-label="Diagnóstico das etapas"></ul>
       <div class="stats admin-stats">
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
         <div class="stat admin-kpi"><span class="skel skel-num"></span><span class="skel skel-rotulo"></span></div>
@@ -360,6 +375,7 @@ export async function telaAdmin(
         <p class="kicker">Área do admin</p>
         <h2>${titulo}</h2>
         <p class="muted">${texto}</p>
+        ${diagHtml()}
         <div class="acoes">
           <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
           <button class="btn btn-dark" id="admin-recarregar">Tentar de novo</button>
@@ -379,10 +395,17 @@ export async function telaAdmin(
   // Porta de verdade: o banco decide. Com tempo limite: se a rede travar,
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
   marcarEtapa('verificando acesso (eh_admin)');
-  const { data: souAdmin, error: erroAdmin } = await chamarPainel<boolean>(
+  const respAdmin = await chamarPainel<boolean>(
     session, 'rpc/eh_admin', {}, restante, 'admin: eh_admin',
   );
+  diagResp('eh_admin', respAdmin);
+  const { data: souAdmin, error: erroAdmin } = respAdmin;
   if (!vigente()) return;
+  if (respAdmin.status === 401) {
+    telaErro('Sessão expirada',
+      'Sua sessão expirou. Saia e entre de novo para abrir o painel.');
+    return;
+  }
   console.info('[admin] eh_admin ->', souAdmin, erroAdmin ? `erro ${erroAdmin.code ?? ''} ${erroAdmin.message}` : 'ok');
   const migracaoFaltando = ehMigracaoFaltando(erroAdmin);
   if (erroAdmin && !migracaoFaltando) {
@@ -447,56 +470,24 @@ export async function telaAdmin(
     return;
   }
 
-  // Uma chamada por vez, com etapa nomeada: 4 em paralelo estouravam o
-  // prazo logado (pooler/policies), embora cada RPC isolada fosse <0,5s.
-  // Primeiro tenta a RPC única admin_painel (migração 20261217040000);
-  // se ela ainda não existir, cai para as chamadas sequenciais atuais.
-  interface PainelUnico {
-    resumo: Resumo;
-    colaboradores: Colaborador[];
-    planos: Plano[];
-    anuncios: EspacoAnuncio[];
-  }
-  marcarEtapa('buscando painel completo (admin_painel)');
-  // Teto curto: se a RPC única pendurar (conexão zumbi no pool), cai
-  // rápido para o render progressivo em vez de segurar o painel.
-  const unicoResp = await chamarPainel<PainelUnico>(
-    session, 'rpc/admin_painel', {}, restante, 'admin: admin_painel', 6_000,
-  );
+  // Fluxo simples (v12): eh_admin → admin_resumo → renderiza →
+  // colaboradores e monetização em background. Sem RPC única antes do
+  // resumo e sem refresh: cada etapa a menos é um lugar a menos para
+  // pendurar (admin_resumo no SQL Editor retorna instantâneo).
+  marcarEtapa('buscando resumo (admin_resumo)');
+  const resumoResp = await chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo');
+  diagResp('admin_resumo', resumoResp);
   if (!vigente()) return;
-
-  let resumoResp: Resposta<Resumo>;
-  let colabResp: Resposta<Colaborador[]>;
-  let planosResp: Resposta<Plano[]>;
-  let anunciosResp: Resposta<EspacoAnuncio[]>;
-  // Render progressivo (v10): colaboradores pendentes não seguram o painel.
-  let colaboradoresPendentes = false;
-  const veioUnico = !unicoResp.error && !!unicoResp.data?.resumo;
-  if (veioUnico && unicoResp.data) {
-    resumoResp = { data: unicoResp.data.resumo, error: null };
-    colabResp = { data: unicoResp.data.colaboradores ?? [], error: null };
-    planosResp = { data: unicoResp.data.planos ?? [], error: null };
-    anunciosResp = { data: unicoResp.data.anuncios ?? [], error: null };
-  } else {
-    if (!ehMigracaoFaltando(unicoResp.error)) {
-      console.warn('[admin] admin_painel falhou, usando sequencial:',
-        unicoResp.error?.code ?? '', unicoResp.error?.message ?? '');
-    }
-    marcarEtapa('buscando resumo (admin_resumo)');
-    resumoResp = await chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo');
-    if (!vigente()) return;
-    // Colaboradores FORA do caminho principal (v10): no retesto logado
-    // admin_resumo passou e admin_colaboradores pendurou até 20s.
-    // Renderiza KPIs/gráficos já; a tabela preenche em background.
-    colaboradoresPendentes = true;
-    colabResp = { data: [], error: null };
-    // Monetização FORA do caminho principal (v9): planos/espacos_anuncio
-    // penduraram o render no retesto logado mesmo sendo "opcionais".
-    // Renderiza com placeholders e busca depois, em background.
-    planosResp = { data: [], error: null };
-    anunciosResp = { data: [], error: null };
+  if (resumoResp.status === 401) {
+    telaErro('Sessão expirada',
+      'Sua sessão expirou. Saia e entre de novo para abrir o painel.');
+    return;
   }
-  if (!vigente()) return;
+  const colabResp: Resposta<Colaborador[]> = { data: [], error: null };
+  const planosResp: Resposta<Plano[]> = { data: [], error: null };
+  const anunciosResp: Resposta<EspacoAnuncio[]> = { data: [], error: null };
+  let colaboradoresPendentes = true;
+  const veioUnico = false;
   console.info('[admin] dados ->',
     resumoResp.error ? `resumo erro ${resumoResp.error.code ?? ''} ${resumoResp.error.message}` : 'resumo ok',
     colabResp.error ? `colaboradores erro ${colabResp.error.code ?? ''} ${colabResp.error.message}` : `${colabResp.data?.length ?? 0} colaboradores`);
@@ -728,8 +719,10 @@ export async function telaAdmin(
       console.warn('[admin] colaboradores background falhou:',
         resp?.error?.code ?? '', resp?.error?.message ?? 'sem resposta');
       if (elStatus) {
-        elStatus.innerHTML = `<p class="muted">Não consegui carregar a lista de
-          colaboradores agora${resp?.error?.timeout ? ' (o banco demorou demais)' : ''}.
+        elStatus.innerHTML = `<p class="muted">${resp?.status === 401
+          ? 'Sessão expirada: saia e entre de novo para carregar a lista de colaboradores.'
+          : `Não consegui carregar a lista de
+          colaboradores agora${resp?.error?.timeout ? ' (o banco demorou demais)' : ''}.`}
           Os números acima seguem valendo.
           <button class="btn btn-ghost" id="admin-colab-retry" type="button">Tentar de novo</button></p>`;
         document.getElementById('admin-colab-retry')
