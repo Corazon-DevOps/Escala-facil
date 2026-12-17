@@ -1,5 +1,5 @@
 import './style.css';
-import { supabase, configurado } from './supabase';
+import { supabase, configurado, supabaseUrl, supabaseAnonKey } from './supabase';
 import {
   MODELOS,
   modeloPorId,
@@ -22,7 +22,7 @@ import {
 import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
-import { consultar } from './consultar';
+import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -916,9 +916,91 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
   });
 }
 
+
+// ---------- Diagnóstico (#diagnostico) ----------
+//
+// Página simples de depuração: mede, um por vez, os tempos de
+// (1) proxy same-origin -> eh_admin, (2) chamada direta -> planos e
+// (3) auth health. Serve para separar "navegador->Supabase pendura" de
+// "banco lento" sem precisar abrir o painel. Não mostra nenhum dado
+// sensível: só tempos, status HTTP e a mensagem de erro, se houver.
+
+async function telaDiagnostico() {
+  const linhas: Array<{ nome: string; detalhe: string }> = [
+    { nome: 'Proxy → eh_admin', detalhe: 'aguardando…' },
+    { nome: 'Direto → planos', detalhe: 'aguardando…' },
+    { nome: 'Auth health', detalhe: 'aguardando…' },
+  ];
+  const desenhar = (rodando: boolean) => {
+    app.innerHTML = `${cabecalho()}
+    <main class="admin">
+      <section class="admin-hero">
+        <p class="eyebrow"><span class="dot"></span> diagnóstico</p>
+        <h1>Tempos de <em>conexão</em>.</h1>
+        <p class="sub">Três medições, uma por vez, com teto de 8s cada.
+        Se o proxy responde rápido e o direto pendura, o problema é o
+        caminho navegador → Supabase, não o banco.</p>
+      </section>
+      <section class="cartao">
+        ${linhas.map((l) => `<p style="display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)">
+          <strong>${esc(l.nome)}</strong><span class="muted" style="text-align:right">${esc(l.detalhe)}</span></p>`).join('')}
+        <div class="acoes" style="margin-top:20px">
+          <a class="btn btn-ghost" href="${location.pathname}">← Voltar</a>
+          <button class="btn btn-dark" id="diag-rodar" ${rodando ? 'disabled' : ''}>${rodando ? 'Medindo…' : 'Rodar de novo'}</button>
+        </div>
+      </section>
+    </main>${rodape()}`;
+    document.getElementById('diag-rodar')?.addEventListener('click', () => { void telaDiagnostico(); });
+  };
+  desenhar(true);
+
+  const medir = async (i: number, fn: () => Promise<string>) => {
+    linhas[i].detalhe = 'medindo…';
+    desenhar(true);
+    const inicio = performance.now();
+    try {
+      const resultado = await fn();
+      linhas[i].detalhe = `${Math.round(performance.now() - inicio)}ms · ${resultado}`;
+    } catch (e) {
+      linhas[i].detalhe = `${Math.round(performance.now() - inicio)}ms · erro: ${e instanceof Error ? e.message : 'falha'}`;
+    }
+    desenhar(true);
+  };
+
+  const token = tokenSalvo();
+  await medir(0, async () => {
+    const r = await restViaProxy<boolean>('rpc/eh_admin', token, 8_000, 'diag: proxy eh_admin', {});
+    if (r.error) return `HTTP ${r.status ?? '—'} · ${r.error.code ?? ''} ${r.error.message}`.trim();
+    return `HTTP ${r.status ?? 200} · eh_admin=${String(r.data)}`;
+  });
+  await medir(1, async () => {
+    const r = await restDireto<unknown[]>(
+      { baseUrl: supabaseUrl, anonKey: supabaseAnonKey },
+      'planos?select=id&limit=1', token, 8_000, 'diag: direto planos',
+    );
+    if (r.error) return `HTTP ${r.status ?? '—'} · ${r.error.code ?? ''} ${r.error.message}`.trim();
+    return `HTTP ${r.status ?? 200} · ${Array.isArray(r.data) ? `${r.data.length} linha(s)` : 'ok'}`;
+  });
+  await medir(2, async () => {
+    const controle = new AbortController();
+    const relogio = setTimeout(() => controle.abort(), 8_000);
+    try {
+      const resp = await fetch(`${supabaseUrl}/auth/v1/health`, {
+        headers: { apikey: supabaseAnonKey },
+        signal: controle.signal,
+      });
+      return `HTTP ${resp.status}`;
+    } finally {
+      clearTimeout(relogio);
+    }
+  });
+  desenhar(false);
+}
+
 // ---------- Boot ----------
 
 async function iniciar() {
+  if (location.hash === '#diagnostico') return telaDiagnostico();
   if (!configurado || !supabase) return telaSemConfig();
   telaCarregando();
 

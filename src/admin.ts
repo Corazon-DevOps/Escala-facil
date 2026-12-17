@@ -3,7 +3,7 @@
 // dados se o e-mail do JWT estiver em public.admins (ver migração
 // 20261217020000). Aqui a gente só mostra/esconde a porta.
 import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
-import { consultar, restDireto, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
+import { consultar, restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
 
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, type Escala } from './escala';
@@ -16,10 +16,10 @@ export function emailEhAdmin(email: string | undefined): boolean {
   return !!email && EMAILS_ADMIN.includes(email.trim().toLowerCase());
 }
 
-/** Pergunta ao banco (RPC eh_admin) via REST direto, sem getSession. */
+/** Pergunta ao banco (RPC eh_admin) via proxy same-origin (fallback direto), sem getSession. */
 export async function verificarAdmin(session: Session): Promise<boolean> {
   if (!supabase) return false;
-  const { data, error } = await restDireto<boolean>(
+  const { data, error } = await restPainel<boolean>(
     CONFIG_REST, 'rpc/eh_admin', session.access_token || tokenSalvo(), 5_000,
     'admin: verificarAdmin', {},
   );
@@ -237,7 +237,7 @@ let geracaoPainel = 0;
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v10-progressivo';
+export const VERSAO_PAINEL = 'painel-v11-proxy';
 
 
 /**
@@ -255,7 +255,7 @@ async function chamarPainel<T>(
 ): Promise<Resposta<T>> {
   const limite = () => Math.min(maxMs, restante());
   let token = session.access_token || tokenSalvo();
-  let resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
+  let resp = await restPainel<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
   if (resp.status === 401 && supabase && restante() > 1_500) {
     console.warn('[admin] 401 em', rotulo, '— tentando refresh único');
     const refresh = await consultar<{ session: Session | null }>(
@@ -265,7 +265,7 @@ async function chamarPainel<T>(
     );
     token = refresh.data?.session?.access_token ?? tokenSalvo();
     if (token && restante() > 500) {
-      resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), `${rotulo} (retry)`, corpo);
+      resp = await restPainel<T>(CONFIG_REST, caminho, token, limite(), `${rotulo} (retry)`, corpo);
     }
   }
   return resp;

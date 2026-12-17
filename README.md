@@ -137,3 +137,11 @@ e-mail de quem chama estiver em `admins` — e as tabelas `planos`,
 pessoa depois, basta inserir o e-mail dela em `public.admins` pelo
 Table Editor/SQL. Usuários comuns não veem o link e, se tentarem abrir
 `#admin`, recebem "acesso negado" (o banco também nega os dados).
+
+As consultas do painel passam por um proxy same-origin
+(`api/supabase-proxy.js`, função serverless da Vercel): o navegador chama
+`/api/supabase-proxy` e a função repassa ao Supabase com o token do
+usuário, só para caminhos de uma allowlist (RPCs do admin e
+`planos`/`espacos_anuncio`). Se o proxy não existir no deploy, o painel
+cai automaticamente para a chamada direta. Para depurar tempos de
+conexão, abra o app com `#diagnostico` no final do endereço.

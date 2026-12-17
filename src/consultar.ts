@@ -12,6 +12,11 @@ export interface ErroBanco {
   code?: string;
   /** true quando a chamada estourou o tempo limite (rede lenta/travada). */
   timeout?: boolean;
+  /** true quando o proxy same-origin não existe/não respondeu como proxy
+   *  (404 estático, sem o header X-Escala-Proxy, falha de rede): o cliente
+   *  deve cair para a chamada direta. Erros vindos do Supabase através do
+   *  proxy NÃO têm esta marca. */
+  proxyIndisponivel?: boolean;
 }
 
 export interface Resposta<T> {
@@ -148,4 +153,119 @@ export async function restDireto<T>(
   } finally {
     clearTimeout(relogio);
   }
+}
+
+// ---------- Proxy same-origin (Vercel) com fallback direto ----------
+//
+// As consultas autenticadas do navegador direto ao Supabase penduravam
+// >20s de forma intermitente (17/12/2026), com o banco respondendo <1s
+// por fora. O painel agora chama /api/supabase-proxy (mesma origem) e a
+// função serverless repassa ao PostgREST. Se o proxy não existir neste
+// deploy (404 sem o header X-Escala-Proxy) ou nem responder, cai para a
+// chamada direta de sempre. Erro/timeout vindos DO Supabase através do
+// proxy não disparam fallback: repetir direto só penduraria de novo.
+
+/**
+ * POST /api/supabase-proxy com { caminho, corpo, metodo } e o token do
+ * usuário no Authorization. Mesmo contrato de resposta do restDireto.
+ */
+export async function restViaProxy<T>(
+  caminho: string,
+  token: string | null,
+  ms: number,
+  rotulo = 'proxy',
+  corpo?: unknown,
+): Promise<Resposta<T> & { status?: number }> {
+  const controle = new AbortController();
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const estourou = new Promise<Resposta<T> & { status?: number }>((resolve) => {
+    relogio = setTimeout(() => {
+      console.warn(`[escala] ${rotulo}: tempo limite de ${ms}ms no proxy, abortando`);
+      controle.abort();
+      resolve({ data: null, error: { message: 'tempo limite excedido', timeout: true } });
+    }, ms);
+  });
+  const chamada = (async (): Promise<Resposta<T> & { status?: number }> => {
+    try {
+      const resp = await fetch('/api/supabase-proxy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          caminho,
+          corpo,
+          metodo: corpo === undefined ? 'GET' : 'POST',
+        }),
+        signal: controle.signal,
+      });
+      const texto = await resp.text();
+      let dados: unknown = null;
+      try { dados = texto ? JSON.parse(texto) : null; } catch { dados = null; }
+      const ehProxy = resp.headers.get('x-escala-proxy') === '1';
+      if (!ehProxy) {
+        // 404/HTML de hospedagem estática ou rota inexistente: sem proxy.
+        return {
+          data: null,
+          status: resp.status,
+          error: { message: 'proxy indisponível neste deploy', code: 'proxy_ausente', proxyIndisponivel: true },
+        };
+      }
+      if (!resp.ok) {
+        const e = (dados ?? {}) as { message?: string; code?: string; timeout?: boolean };
+        return {
+          data: null,
+          status: resp.status,
+          error: {
+            message: e.message ?? `HTTP ${resp.status}`,
+            code: e.code,
+            timeout: e.timeout === true || e.code === 'proxy_timeout',
+            // Proxy sem config/sem rede: vale tentar direto.
+            proxyIndisponivel: e.code === 'proxy_sem_config' || e.code === 'proxy_rede',
+          },
+        };
+      }
+      return { data: dados as T, error: null, status: resp.status };
+    } catch (e) {
+      if (controle.signal.aborted) {
+        return { data: null, error: { message: 'tempo limite excedido', timeout: true } };
+      }
+      return {
+        data: null,
+        error: {
+          message: e instanceof Error ? e.message : 'falha de conexão com o proxy',
+          code: 'proxy_ausente',
+          proxyIndisponivel: true,
+        },
+      };
+    }
+  })();
+  try {
+    return await Promise.race([chamada, estourou]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+/**
+ * Caminho do painel: proxy same-origin primeiro; se ele estiver
+ * indisponível, fallback para a chamada direta ao PostgREST.
+ * `ms` é o orçamento total das duas tentativas juntas.
+ */
+export async function restPainel<T>(
+  config: ConfigRest,
+  caminho: string,
+  token: string | null,
+  ms: number,
+  rotulo = 'painel',
+  corpo?: unknown,
+): Promise<Resposta<T> & { status?: number }> {
+  const inicio = Date.now();
+  const viaProxy = await restViaProxy<T>(caminho, token, ms, `${rotulo} (proxy)`, corpo);
+  if (!viaProxy.error?.proxyIndisponivel) return viaProxy;
+  const restante = ms - (Date.now() - inicio);
+  if (restante < 500) return viaProxy;
+  console.warn(`[escala] ${rotulo}: proxy indisponível, tentando direto`);
+  return restDireto<T>(config, caminho, token, restante, `${rotulo} (direto)`, corpo);
 }
