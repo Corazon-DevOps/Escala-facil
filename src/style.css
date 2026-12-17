@@ -318,3 +318,62 @@ footer{display:flex;gap:14px 28px;flex-wrap:wrap;justify-content:space-between;
 .folha-tipo input{width:auto;accent-color:var(--accent)}
 .folha-erro{color:#8a3410;background:#fbe9e2;border:1px solid #efc3ae;border-radius:12px;
   padding:11px 14px;margin-bottom:14px;font-size:14.5px}
+
+/* ---- convite de instalação (PWA) ---- */
+/* opção permanente no topo, enquanto não estiver instalado */
+.btn-instalar-app{margin-left:auto;display:inline-flex;align-items:center;gap:8px;
+  font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink);
+  background:linear-gradient(120deg,#fdf0dc,#fbe3c8 55%,#d9efe7);
+  border:1px solid #e8c491;border-radius:999px;padding:8px 16px 8px 10px;min-height:42px;
+  transition:transform .2s,box-shadow .2s}
+.btn-instalar-app:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(242,166,90,.35)}
+.btn-instalar-app img{border-radius:7px;display:block}
+.sair{margin-left:0}
+html.app-instalado .btn-instalar-app,
+html.app-instalado .btn-instalar-largo{display:none}
+html.app-instalado .sair{margin-left:auto}
+@media(max-width:560px){
+  .nav{gap:12px}
+  .instalar-app-sufixo{display:none}
+  .btn-instalar-app{padding:7px 13px 7px 8px;font-size:13.5px}
+}
+
+/* pop-up: bottom sheet no celular, cartão central no desktop */
+.instalar-fundo{position:fixed;inset:0;z-index:70;background:rgba(28,26,23,0);
+  transition:background .25s;display:flex;align-items:flex-end;justify-content:center}
+.instalar-fundo.aberta{background:rgba(28,26,23,.48)}
+.instalar-cartao{position:relative;width:min(520px,100%);max-height:92dvh;overflow-y:auto;
+  background:linear-gradient(175deg,#fdf6e9,var(--surface) 46%);
+  border:1px solid #e8c491;border-bottom:0;border-radius:28px 28px 0 0;
+  padding:16px 26px calc(28px + env(safe-area-inset-bottom));
+  transform:translateY(105%);transition:transform .38s cubic-bezier(.22,.9,.3,1);
+  box-shadow:0 -18px 60px rgba(60,45,25,.28)}
+.instalar-fundo.aberta .instalar-cartao{transform:none}
+@media(min-width:640px){
+  .instalar-fundo{align-items:center;padding:24px}
+  .instalar-cartao{border-radius:28px;border-bottom:1px solid #e8c491;
+    transform:translateY(26px) scale(.97);opacity:0;transition:all .3s ease}
+  .instalar-fundo.aberta .instalar-cartao{transform:none;opacity:1}
+}
+.instalar-topo{display:flex;gap:18px;align-items:center;margin-top:6px}
+.instalar-icone{border-radius:18px;box-shadow:0 14px 30px rgba(194,78,31,.28);flex:none}
+.instalar-kicker{margin-bottom:6px}
+.instalar-cartao h2{margin:0;padding-right:36px;font-size:clamp(26px,5vw,34px)}
+.instalar-cartao h2 em{font-style:italic;color:var(--accent)}
+.instalar-frase{font-family:Fraunces,Georgia,serif;font-size:19px;margin:20px 0 4px}
+.instalar-frase strong{color:var(--accent);font-style:italic}
+.instalar-beneficios{list-style:none;padding:0;display:grid;gap:10px;margin:18px 0 2px;font-size:15.5px}
+.instalar-beneficios li{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.instalar-passos{list-style:none;padding:0;display:grid;gap:10px;margin:18px 0 2px;font-size:15.5px}
+.instalar-passos li{display:flex;gap:13px;align-items:center;background:#fff;
+  border:1px solid var(--line);border-radius:14px;padding:13px 16px}
+.instalar-passo-num{flex:none;display:grid;place-items:center;width:30px;height:30px;
+  border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:14.5px}
+.instalar-compartilhar{display:inline-flex;vertical-align:-5px;color:var(--teal)}
+.instalar-compartilhar svg{width:20px;height:20px}
+.instalar-acoes{margin-top:26px}
+@media(max-width:560px){
+  .instalar-acoes{flex-direction:column-reverse}
+  .instalar-topo{gap:14px}
+  .instalar-icone{width:60px;height:60px;border-radius:15px}
+}

@@ -100,3 +100,16 @@ npm run dev
   do bloco). Com isso a posição exata no ciclo é conhecida e qualquer data —
   passada ou futura — é calculada por aritmética de dias, sem erro de fuso.
 - A escala fica salva na tabela `escalas`, uma por usuário, protegida por RLS.
+
+## Instalar como aplicativo (PWA)
+
+O Escala Fácil pode ser instalado na tela inicial do celular:
+
+- Um pop-up estilizado convida a instalar alguns segundos depois que a home
+  ou a tela principal abre (no máximo uma vez por sessão). No Android/Chrome
+  ele usa o fluxo nativo de instalação; no iPhone/Safari, mostra o passo a
+  passo **Compartilhar → Adicionar à Tela de Início**.
+- Se a pessoa tocar em **Agora não**, o convite só volta depois de 7 dias.
+- Enquanto não estiver instalado, fica a opção permanente **Instalar app**
+  no topo (e **Instalar aplicativo** na tela principal). Depois de instalado
+  e aberto como aplicativo, o convite e os botões somem.

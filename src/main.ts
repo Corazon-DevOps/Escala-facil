@@ -20,6 +20,7 @@ import {
   type Bloco,
 } from './escala';
 import type { Session } from '@supabase/supabase-js';
+import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -32,6 +33,10 @@ function cabecalho(extra = ''): string {
   return `
   <header class="nav">
     <a class="brand" href="#"><span class="brand-mark">${SOL}</span> Escala <span>Fácil</span></a>
+    <button type="button" class="btn-instalar-app" data-instalar-app>
+      <img src="/icons/icon-192.png" alt="" width="22" height="22" />
+      Instalar<span class="instalar-app-sufixo"> app</span>
+    </button>
     ${extra}
   </header>`;
 }
@@ -138,6 +143,7 @@ function telaAuth(mensagem = '', erro = false) {
   ${rodape()}`;
 
   ligarAnimacaoFolga();
+  agendarConviteInstalacao();
 
   document.getElementById('trocar-modo')?.addEventListener('click', () => {
     modoAuth = criar ? 'entrar' : 'criar';
@@ -662,6 +668,7 @@ function telaResultado(session: Session, escala: Escala) {
       </ul>
       <div class="acoes fim">
         <button class="btn btn-ghost" id="editar">Editar minha escala</button>
+        <button type="button" class="btn btn-dark btn-instalar-largo" data-instalar-app>📲 Instalar aplicativo</button>
       </div>
     </section>
 
@@ -672,6 +679,7 @@ function telaResultado(session: Session, escala: Escala) {
   </main>`;
 
   ligarSair();
+  agendarConviteInstalacao();
   document.getElementById('editar')?.addEventListener('click', () => telaWizard(session, escala));
 
   // calendário
@@ -898,6 +906,7 @@ async function iniciar() {
   if (!recuperandoSenha) await tratarSessao(data.session);
 }
 
+iniciarConviteInstalacao();
 void iniciar();
 
 // Permite instalar o Escala Fácil na tela inicial do celular (PWA).
