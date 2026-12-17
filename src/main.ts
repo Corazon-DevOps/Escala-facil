@@ -252,11 +252,23 @@ interface LinhaEscala {
 
 async function buscarEscala(userId: string): Promise<Escala | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from('escalas')
-    .select('nome, modelo, etapa, data_inicio')
-    .eq('user_id', userId)
-    .maybeSingle();
+  // Tempo limite: rede travada não pode deixar o app "carregando" para sempre.
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), 10_000);
+  let data: unknown = null;
+  let error: unknown = null;
+  try {
+    ({ data, error } = await supabase
+      .from('escalas')
+      .select('nome, modelo, etapa, data_inicio')
+      .eq('user_id', userId)
+      .abortSignal(controle.signal)
+      .maybeSingle());
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(relogio);
+  }
   if (error || !data) return null;
   const linha = data as LinhaEscala;
   return { nome: linha.nome, modelo: linha.modelo, etapa: linha.etapa, dataInicio: linha.data_inicio };
@@ -548,9 +560,11 @@ let sessaoAtual: Session | null = null;
 let escalaAtual: Escala | null = null;
 let souAdmin = false;
 
+const ICONE_PAINEL = `<svg class="nav-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+
 function botaoSair(): string {
   const admin = souAdmin
-    ? '<a class="link-admin" href="#admin" id="ir-admin">☀️ Admin</a>'
+    ? `<a class="link-admin" href="#admin" id="ir-admin">${ICONE_PAINEL}<span>Admin</span></a><span class="nav-divisor" aria-hidden="true"></span>`
     : '';
   return `<span class="nav-acoes">${admin}<button class="link sair" id="sair">Sair</button></span>`;
 }
@@ -935,7 +949,12 @@ async function iniciar() {
       return;
     }
     if (recuperandoSenha) return;
-    if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT') void tratarSessao(session);
+    // Adia para fora do callback: consultar o Supabase aqui dentro pode
+    // travar na trava interna de autenticação (a tela ficava "abrindo…"
+    // para sempre). O setTimeout solta a trava antes das consultas.
+    if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT') {
+      setTimeout(() => { void tratarSessao(session); }, 0);
+    }
   });
 
   const { data } = await supabase.auth.getSession();
