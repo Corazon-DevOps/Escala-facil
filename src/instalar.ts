@@ -1,16 +1,20 @@
 // Convite de instalação do Escala Fácil como aplicativo (PWA).
 //
 // Regras de exibição do pop-up:
-// - Só aparece na home (login/cadastro) ou na tela principal, ~5s depois
-//   que a tela abre, e no máximo uma vez por sessão.
+// - Aparece na home (login/cadastro) ou na tela principal, ~2,5s depois
+//   que a tela abre — inclusive na primeira visita — e no máximo uma vez
+//   por sessão.
 // - Android/Chrome: usa o beforeinstallprompt (botão "Instalar aplicativo").
+//   Se o prompt do navegador ainda não chegou, mostra mesmo assim com as
+//   instruções genéricas (menu ⋮ → Instalar aplicativo).
 // - iOS/Safari: mostra as instruções Compartilhar → Adicionar à Tela de Início.
 // - Se a pessoa tocar em "Agora não" (ou fechar), o pop-up só volta depois
 //   de 7 dias (timestamp em localStorage).
 // - Se o app já estiver instalado/aberto em modo standalone, o pop-up nunca
 //   aparece e a opção permanente de instalar some.
-// - A opção permanente fica no topo (e na tela principal) enquanto não
-//   estiver instalado; tocar nela abre o fluxo de instalação ou as instruções.
+// - A opção permanente é uma aba discreta saindo da lateral direita da tela
+//   ("Instalar app", vertical, com deslize de entrada), além do botão
+//   discreto na tela principal. Tocar abre a instalação ou as instruções.
 
 interface EventoInstalacao extends Event {
   prompt: () => Promise<void>;
@@ -20,7 +24,7 @@ interface EventoInstalacao extends Event {
 const CHAVE_DISPENSADO = 'escala-facil:instalar-dispensado-em';
 const CHAVE_INSTALADO = 'escala-facil:instalado';
 const DIAS_ATE_VOLTAR = 7;
-const ATRASO_MS = 5000;
+const ATRASO_MS = 2500;
 
 let promptGuardado: EventoInstalacao | null = null;
 let agendado = false;
@@ -72,17 +76,12 @@ function marcarDispensado() {
 function marcarInstalado() {
   armazenamento()?.setItem(CHAVE_INSTALADO, '1');
   document.documentElement.classList.add('app-instalado');
+  document.querySelector('.aba-instalar')?.remove();
   fecharPopup();
 }
 
 function podeMostrarPopup(): boolean {
   return !jaInstalado() && !dispensadoRecentemente() && !mostradoNaSessao;
-}
-
-// O convite só faz sentido com um caminho de instalação: o prompt do
-// Chrome/Android ou as instruções do iOS.
-function temCaminhoDeInstalacao(): boolean {
-  return promptGuardado !== null || ehIOS();
 }
 
 function telaApropriada(): boolean {
@@ -93,9 +92,10 @@ function telaApropriada(): boolean {
 
 function tentarMostrar() {
   if (!podeMostrarPopup()) return;
-  if (!temCaminhoDeInstalacao() || !telaApropriada() || document.hidden) {
-    // espera o prompt do navegador / a pessoa chegar numa tela boa
-    if (++tentativas <= 20) window.setTimeout(tentarMostrar, 6000);
+  if (!telaApropriada() || document.hidden) {
+    // espera a pessoa chegar numa tela boa (home ou tela principal);
+    // sem prompt do navegador o pop-up mostra as instruções genéricas
+    if (++tentativas <= 40) window.setTimeout(tentarMostrar, 2000);
     return;
   }
   mostrarPopup(false);
@@ -120,9 +120,18 @@ function passosIOS(): string {
 
 function passosGenericos(): string {
   return `<ol class="instalar-passos">
-    <li><span class="instalar-passo-num">1</span><span>Abra o <strong>menu do navegador</strong> (⋮ ou Compartilhar)</span></li>
-    <li><span class="instalar-passo-num">2</span><span>Toque em <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong></span></li>
+    <li><span class="instalar-passo-num">1</span><span>Toque no <strong>menu ⋮</strong> do Chrome, no canto da tela</span></li>
+    <li><span class="instalar-passo-num">2</span><span>Toque em <strong>Instalar aplicativo</strong> (ou <strong>Adicionar à tela inicial</strong>)</span></li>
+    <li><span class="instalar-passo-num">3</span><span>Confirme em <strong>Instalar</strong> — pronto, vira aplicativo</span></li>
   </ol>`;
+}
+
+function beneficios(): string {
+  return `<ul class="instalar-beneficios">
+    <li>☀️ Abre em tela cheia, como aplicativo</li>
+    <li>🌴 Seu calendário de folgas a um toque</li>
+    <li>📅 Sem procurar o link toda vez</li>
+  </ul>`;
 }
 
 function fecharPopup() {
@@ -146,7 +155,7 @@ async function instalarComPrompt(): Promise<void> {
       marcarDispensado();
     }
   } catch {
-    // navegador recusou abrir o prompt: a opção permanente continua no topo
+    // navegador recusou abrir o prompt: a aba lateral continua disponível
   }
 }
 
@@ -177,15 +186,8 @@ export function mostrarPopup(manual: boolean) {
       </div>
     </div>
     <p class="instalar-frase">Se planeje para o que mais importa: <strong>sua folga.</strong></p>
-    ${comPrompt
-      ? `<ul class="instalar-beneficios">
-           <li>☀️ Abre em tela cheia, como aplicativo</li>
-           <li>🌴 Seu calendário de folgas a um toque</li>
-           <li>📅 Sem procurar o link toda vez</li>
-         </ul>`
-      : ios
-        ? passosIOS()
-        : passosGenericos()}
+    ${beneficios()}
+    ${comPrompt ? '' : ios ? passosIOS() : passosGenericos()}
     <div class="acoes instalar-acoes">
       <button type="button" class="btn btn-ghost" data-instalar-agora-nao>Agora não</button>
       <button type="button" class="btn btn-dark" data-instalar-confirmar>${
@@ -226,12 +228,30 @@ export function mostrarPopup(manual: boolean) {
   fundo.querySelector<HTMLButtonElement>('[data-instalar-confirmar]')?.focus({ preventScroll: true });
 }
 
+const SOL_ABA = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></g></svg>`;
+
+/**
+ * Opção permanente: aba vertical discreta saindo da lateral direita,
+ * com deslize de entrada e leve balanço. Some quando instalado.
+ */
+function criarAbaLateral() {
+  if (jaInstalado() || document.querySelector('.aba-instalar')) return;
+  const aba = document.createElement('button');
+  aba.type = 'button';
+  aba.className = 'aba-instalar';
+  aba.dataset.instalarApp = '';
+  aba.setAttribute('aria-label', 'Instalar o Escala Fácil como aplicativo');
+  aba.innerHTML = `<span class="aba-instalar-sol">${SOL_ABA}</span><span class="aba-instalar-texto">Instalar app</span>`;
+  document.body.appendChild(aba);
+}
+
 /** Liga os ouvintes globais. Chamar uma vez, no boot. */
 export function iniciarConviteInstalacao() {
   if (inicializado) return;
   inicializado = true;
 
   if (jaInstalado()) document.documentElement.classList.add('app-instalado');
+  else criarAbaLateral();
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -245,8 +265,8 @@ export function iniciarConviteInstalacao() {
 
   window.addEventListener('appinstalled', () => marcarInstalado());
 
-  // opção permanente (topo / tela principal), via delegação porque as
-  // telas são re-renderizadas
+  // opção permanente (aba lateral / tela principal), via delegação porque
+  // as telas são re-renderizadas
   document.addEventListener('click', (e) => {
     const alvo = (e.target as HTMLElement).closest('[data-instalar-app]');
     if (!alvo) return;

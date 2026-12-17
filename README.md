@@ -105,11 +105,14 @@ npm run dev
 
 O Escala Fácil pode ser instalado na tela inicial do celular:
 
-- Um pop-up estilizado convida a instalar alguns segundos depois que a home
-  ou a tela principal abre (no máximo uma vez por sessão). No Android/Chrome
-  ele usa o fluxo nativo de instalação; no iPhone/Safari, mostra o passo a
-  passo **Compartilhar → Adicionar à Tela de Início**.
+- Um pop-up estilizado convida a instalar ~2,5 segundos depois que a home
+  ou a tela principal abre, inclusive na primeira visita (no máximo uma vez
+  por sessão). No Android/Chrome ele usa o fluxo nativo de instalação — se
+  o prompt do navegador ainda não chegou, mostra as instruções do menu
+  **⋮ → Instalar aplicativo**; no iPhone/Safari, o passo a passo
+  **Compartilhar → Adicionar à Tela de Início**.
 - Se a pessoa tocar em **Agora não**, o convite só volta depois de 7 dias.
-- Enquanto não estiver instalado, fica a opção permanente **Instalar app**
-  no topo (e **Instalar aplicativo** na tela principal). Depois de instalado
-  e aberto como aplicativo, o convite e os botões somem.
+- Enquanto não estiver instalado, fica a opção permanente: uma aba
+  discreta **Instalar app** saindo da lateral da tela (e **Instalar
+  aplicativo** na tela principal). Depois de instalado e aberto como
+  aplicativo, o convite e a aba somem.

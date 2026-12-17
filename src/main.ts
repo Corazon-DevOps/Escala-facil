@@ -33,10 +33,6 @@ function cabecalho(extra = ''): string {
   return `
   <header class="nav">
     <a class="brand" href="#"><span class="brand-mark">${SOL}</span> Escala <span>Fácil</span></a>
-    <button type="button" class="btn-instalar-app" data-instalar-app>
-      <img src="/icons/icon-192.png" alt="" width="22" height="22" />
-      Instalar<span class="instalar-app-sufixo"> app</span>
-    </button>
     ${extra}
   </header>`;
 }
@@ -668,7 +664,7 @@ function telaResultado(session: Session, escala: Escala) {
       </ul>
       <div class="acoes fim">
         <button class="btn btn-ghost" id="editar">Editar minha escala</button>
-        <button type="button" class="btn btn-dark btn-instalar-largo" data-instalar-app>📲 Instalar aplicativo</button>
+        <button type="button" class="btn btn-ghost btn-instalar-largo" data-instalar-app>Instalar aplicativo</button>
       </div>
     </section>
 
