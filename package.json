@@ -4,9 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "dev": "node scripts/materializar-assets.mjs && vite",
+    "build": "node scripts/materializar-assets.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "assets": "node scripts/materializar-assets.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.0"

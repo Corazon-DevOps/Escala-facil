@@ -40,35 +40,33 @@ function rodape(): string {
   return `<footer class="rodape"><span>Projeto elaborado por Geovane Santos ☕</span><span>Escala Fácil · sua folga, planejada</span></footer>`;
 }
 
-function ilustracaoPraia(): string {
+// Animação cartoon da folga: praia → festa → futebol.
+// Com prefers-reduced-motion ou economia de dados, mostra só o poster.
+function animacaoFolga(): string {
   return `
-  <svg class="praia" viewBox="0 0 560 300" role="img" aria-label="Sol, mar e palmeira ilustrando um dia de folga">
-    <defs>
-      <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fdf3e3"/><stop offset="1" stop-color="#fbe3c8"/>
-      </linearGradient>
-      <linearGradient id="mar" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#7fc8bc"/><stop offset="1" stop-color="#14665a"/>
-      </linearGradient>
-    </defs>
-    <rect width="560" height="300" rx="24" fill="url(#ceu)"/>
-    <g class="praia-sol">
-      <circle cx="428" cy="82" r="40" fill="#f2a65a"/>
-      <circle cx="428" cy="82" r="54" fill="none" stroke="#f2a65a" stroke-opacity=".45" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round"/>
-    </g>
-    <path d="M0 196 Q 70 176 140 196 T 280 196 T 420 196 T 560 196 V300 H0 Z" fill="url(#mar)"/>
-    <path class="onda onda-1" d="M-20 222 Q 50 206 120 222 T 260 222 T 400 222 T 540 222 T 680 222" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
-    <path class="onda onda-2" d="M-20 254 Q 50 238 120 254 T 260 254 T 400 254 T 540 254 T 680 254" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
-    <path d="M0 300 V272 Q 140 252 300 272 T 560 266 V300 Z" fill="#f3ddba"/>
-    <g class="palmeira" stroke="#14665a" stroke-width="7" stroke-linecap="round" fill="none">
-      <path d="M112 278 Q 104 210 128 158"/>
-      <path d="M128 158 Q 92 128 52 138"/>
-      <path d="M128 158 Q 116 118 78 104"/>
-      <path d="M128 158 Q 146 116 188 108"/>
-      <path d="M128 158 Q 166 140 202 156"/>
-    </g>
-    <circle cx="122" cy="166" r="8" fill="#8a5a33"/><circle cx="140" cy="168" r="7" fill="#8a5a33"/>
-  </svg>`;
+  <figure class="folga-video">
+    <video autoplay muted loop playsinline preload="metadata"
+      poster="/media/folga-cartoon-poster.jpg"
+      aria-label="Animação: curtindo a folga na praia, numa festa e jogando futebol">
+      <source src="/media/folga-cartoon.mp4" type="video/mp4" />
+    </video>
+  </figure>`;
+}
+
+function ligarAnimacaoFolga() {
+  const video = app.querySelector<HTMLVideoElement>('.folga-video video');
+  if (!video) return;
+  const conexao = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduzir || conexao?.saveData) {
+    video.removeAttribute('autoplay');
+    video.pause();
+    video.removeAttribute('src');
+    video.querySelector('source')?.remove();
+    video.load(); // fica só o poster
+    return;
+  }
+  video.play().catch(() => { /* autoplay bloqueado: poster permanece */ });
 }
 
 function telaCarregando() {
@@ -106,7 +104,7 @@ function telaAuth(mensagem = '', erro = false) {
       <p class="sub">Aqui você gerencia sua escala sem fazer conta de cabeça:
       diga em qual etapa está e quando ela começou, e a gente calcula o ciclo
       inteiro — trabalho, folga e o calendário dos próximos meses.</p>
-      ${ilustracaoPraia()}
+      ${animacaoFolga()}
     </section>
     <section class="cartao auth-cartao">
       <p class="kicker">${criar ? 'Criar conta' : 'Entrar'}</p>
@@ -138,6 +136,8 @@ function telaAuth(mensagem = '', erro = false) {
     </section>
   </main>
   ${rodape()}`;
+
+  ligarAnimacaoFolga();
 
   document.getElementById('trocar-modo')?.addEventListener('click', () => {
     modoAuth = criar ? 'entrar' : 'criar';
@@ -309,7 +309,7 @@ function telaOnboarding(session: Session) {
     app.innerHTML = `${cabecalho(botaoSair())}
     <main class="centro">
       <div class="cartao wizard onboarding">
-        ${ilustracaoPraia()}
+        ${animacaoFolga()}
         <div class="onb-slide" key="${atual}">
           <span class="onb-icone" aria-hidden="true">${slide.icone}</span>
           <h1 class="onboarding-titulo">${slide.titulo}</h1>
@@ -326,6 +326,7 @@ function telaOnboarding(session: Session) {
     </main>
     ${rodape()}`;
     ligarSair();
+    ligarAnimacaoFolga();
     document.getElementById('onb-pular')?.addEventListener('click', () => telaWizard(session, null));
     document.getElementById('onb-proximo')?.addEventListener('click', () => {
       if (ultimo) telaWizard(session, null);
@@ -898,3 +899,12 @@ async function iniciar() {
 }
 
 void iniciar();
+
+// Permite instalar o Escala Fácil na tela inicial do celular (PWA).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* sem service worker o site continua funcionando normalmente */
+    });
+  });
+}
