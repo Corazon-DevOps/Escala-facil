@@ -111,8 +111,55 @@ function rotuloDia(dia: string): string {
 }
 function nomeModelo(id: string | null): string {
   if (!id) return 'sem escala';
-  if (id === 'personalizada') return 'Personalizada';
-  return modeloPorId(id).nome;
+  // modelo personalizado vem como JSON: "personalizada:[{t,f},...]"
+  if (id === 'personalizada' || id.startsWith('personalizada:')) return 'Personalizada';
+  try { return modeloPorId(id).nome; } catch { return id; }
+}
+
+/**
+ * Normaliza a lista vinda do banco (v14): bigint pode vir como string,
+ * datas podem vir com/sem hora, nome/modelo podem vir nulos. Nada aqui
+ * pode derrubar o render da tabela.
+ */
+function normalizarColaboradores(bruto: unknown): Colaborador[] {
+  if (!Array.isArray(bruto)) {
+    throw new Error(`resposta inesperada da lista (tipo ${bruto === null ? 'null' : typeof bruto})`);
+  }
+  const texto = (v: unknown, padrao = ''): string =>
+    typeof v === 'string' ? v : v == null ? padrao : String(v);
+  const textoOuNulo = (v: unknown): string | null => {
+    const t = texto(v).trim();
+    return t ? t : null;
+  };
+  const numero = (v: unknown): number => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const dataOuNula = (v: unknown): string | null => {
+    const t = textoOuNulo(v);
+    if (!t) return null;
+    return Number.isNaN(new Date(t).getTime()) ? null : t;
+  };
+  return bruto.map((item, i) => {
+    const c = (item ?? {}) as Record<string, unknown>;
+    const email = texto(c.email, 'sem e-mail');
+    return {
+      user_id: texto(c.user_id, `sem-id-${i}`),
+      nome: texto(c.nome).trim() || email.split('@')[0] || 'Colaborador',
+      email,
+      criado_em: dataOuNula(c.criado_em) ?? '',
+      ultimo_acesso: dataOuNula(c.ultimo_acesso),
+      email_confirmado: c.email_confirmado === true,
+      modelo: textoOuNulo(c.modelo),
+      etapa: c.etapa == null ? null : Math.trunc(numero(c.etapa)),
+      data_inicio: dataOuNula(c.data_inicio)?.slice(0, 10) ?? null,
+      escala_criada_em: dataOuNula(c.escala_criada_em),
+      escala_atualizada_em: dataOuNula(c.escala_atualizada_em),
+      total_marcacoes: numero(c.total_marcacoes),
+      banco_horas: numero(c.banco_horas),
+      eventos: numero(c.eventos),
+    };
+  });
 }
 function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/);
@@ -255,7 +302,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v13-render';
+export const VERSAO_PAINEL = 'painel-v14-colaboradores';
 
 
 /**
@@ -699,6 +746,13 @@ async function telaAdminInterna(
   const ordenar = document.getElementById('admin-ordenar') as HTMLSelectElement;
 
   const desenharTabela = () => {
+    try { desenharTabelaInterna(); } catch (e) {
+      console.error('[admin] exceção ao desenhar tabela:', e);
+      const el = document.getElementById('admin-colab-status');
+      if (el) el.innerHTML = `<p class="muted">A lista chegou, mas quebrou ao montar a tabela: <small>${esc(e instanceof Error ? `${e.name}: ${e.message}` : String(e))} · ${VERSAO_PAINEL}</small></p>`;
+    }
+  };
+  const desenharTabelaInterna = () => {
     if (colaboradoresPendentes) {
       vazio.hidden = true;
       corpo.innerHTML = Array.from({ length: 4 }, () => `
@@ -751,36 +805,65 @@ async function telaAdminInterna(
   // Colaboradores em background (v10): preenchem a tabela quando
   // chegarem; falha vira aviso na seção, nunca segura o painel.
   if (colaboradoresPendentes) {
-    const carregarColaboradores = async () => {
+    const carregarColaboradores = async (tentativa = 1): Promise<void> => {
       const status = document.getElementById('admin-colab-status');
       if (status) {
-        status.innerHTML = '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando colaboradores em segundo plano… os números acima já estão valendo.</p>';
+        status.innerHTML = `<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando colaboradores em segundo plano${tentativa > 1 ? ' (tentativa 2 de 2)' : ''}… os números acima já estão valendo.</p>`;
       }
-      const prazoBg = () => 15_000;
-      const resp = await chamarPainel<Colaborador[]>(
-        session, 'rpc/admin_colaboradores', {}, prazoBg,
-        'admin: admin_colaboradores (background)', 15_000,
-      ).catch(() => null);
+      // v14: 30s em background + 1 retry automático. O proxy agora
+      // respeita o timeout pedido (antes cortava em 8s fixos e a lista,
+      // mais lenta que o resumo, morria sempre no proxy_timeout).
+      const prazoBg = () => 30_000;
+      let resp: RespostaPainel<unknown> | null = null;
+      let excecao: unknown = null;
+      try {
+        resp = await chamarPainel<unknown>(
+          session, 'rpc/admin_colaboradores', {}, prazoBg,
+          'admin: admin_colaboradores (background)', 30_000,
+        );
+      } catch (e) { excecao = e; }
       if (!vigente()) return;
       const elStatus = document.getElementById('admin-colab-status');
       if (resp && !resp.error && resp.data) {
-        colaboradores = resp.data;
-        colaboradoresPendentes = false;
-        const total = document.getElementById('admin-colab-total');
-        if (total) total.textContent = `(${colaboradores.length})`;
-        if (elStatus) elStatus.innerHTML = '';
-        desenharTabela();
-        console.info('[admin] colaboradores background:', colaboradores.length);
-        return;
+        try {
+          colaboradores = normalizarColaboradores(resp.data);
+        } catch (e) {
+          excecao = e;
+          resp = { ...resp, error: { message: e instanceof Error ? e.message : String(e), code: 'render_lista' } };
+        }
+        if (!excecao) {
+          colaboradoresPendentes = false;
+          const total = document.getElementById('admin-colab-total');
+          if (total) total.textContent = `(${colaboradores.length})`;
+          if (elStatus) elStatus.innerHTML = '';
+          desenharTabela();
+          console.info('[admin] colaboradores background:', colaboradores.length, `em ${resp.ms}ms`);
+          return;
+        }
       }
-      console.warn('[admin] colaboradores background falhou:',
-        resp?.error?.code ?? '', resp?.error?.message ?? 'sem resposta');
+      const detalhe = excecao
+        ? `exceção: ${excecao instanceof Error ? `${excecao.name}: ${excecao.message}` : String(excecao)}`
+        : `HTTP ${resp?.status ?? (resp?.error?.timeout ? 'timeout' : 'sem status')}` +
+          `${resp?.error?.code ? ` · código ${resp.error.code}` : ''}` +
+          ` · ${resp?.error?.message ?? 'sem resposta'}` +
+          `${resp ? ` · ${resp.ms}ms` : ''}`;
+      console.warn('[admin] colaboradores background falhou (tentativa', tentativa, '):', detalhe);
+      const valeRetry = tentativa < 2 && resp?.status !== 401 &&
+        (excecao != null || resp?.error?.timeout === true || (resp?.status ?? 0) >= 500 || !resp);
+      if (valeRetry) {
+        if (elStatus) {
+          elStatus.innerHTML = `<p class="muted">A lista demorou na primeira tentativa (${esc(detalhe)}). Tentando de novo automaticamente…</p>`;
+        }
+        await new Promise((r) => setTimeout(r, 1_500));
+        if (!vigente()) return;
+        return carregarColaboradores(tentativa + 1);
+      }
       if (elStatus) {
         elStatus.innerHTML = `<p class="muted">${resp?.status === 401
           ? 'Sessão expirada: saia e entre de novo para carregar a lista de colaboradores.'
-          : `Não consegui carregar a lista de
-          colaboradores agora${resp?.error?.timeout ? ' (o banco demorou demais)' : ''}.`}
-          Os números acima seguem valendo.
+          : `Não consegui carregar a lista de colaboradores agora.`}
+          Os números acima seguem valendo.<br />
+          <small>Diagnóstico: ${esc(detalhe)} · tentativa ${tentativa} de 2 · ${VERSAO_PAINEL}</small>
           <button class="btn btn-ghost" id="admin-colab-retry" type="button">Tentar de novo</button></p>`;
         document.getElementById('admin-colab-retry')
           ?.addEventListener('click', () => { void carregarColaboradores(); });
@@ -827,6 +910,13 @@ async function telaAdminInterna(
 }
 
 function abrirDetalhe(c: Colaborador) {
+  try { abrirDetalheInterno(c); } catch (e) {
+    console.error('[admin] exceção no detalhe do colaborador:', e);
+    window.alert(`Não consegui abrir os detalhes: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function abrirDetalheInterno(c: Colaborador) {
   document.querySelector('.folha-fundo')?.remove();
   let hojeTexto = 'Ainda não montou a escala.';
   if (c.modelo && c.data_inicio) {

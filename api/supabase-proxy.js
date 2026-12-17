@@ -14,7 +14,12 @@
 // a apikey sai das variáveis de ambiente do servidor. Só caminhos da
 // allowlist abaixo passam — isto NÃO é um proxy aberto para o PostgREST.
 
-const TIMEOUT_MS = 8_000;
+const TIMEOUT_PADRAO_MS = 8_000;
+const TIMEOUT_MAX_MS = 30_000;
+
+// Permite à função serverless viver até 30s (lista de colaboradores
+// em background pede esse orçamento; o padrão da Vercel pode ser menor).
+export const config = { maxDuration: 30 };
 
 // Allowlist estrita: RPCs do painel (POST) e tabelas de monetização (GET).
 const PERMITIDOS = [
@@ -70,6 +75,7 @@ export default async function handler(req, res) {
   let caminho;
   let corpo;
   let metodoPedido;
+  let timeoutMs = TIMEOUT_PADRAO_MS;
   try {
     if (req.method === 'GET') {
       const url = new URL(req.url, 'http://localhost');
@@ -80,6 +86,9 @@ export default async function handler(req, res) {
       caminho = typeof dados?.caminho === 'string' ? dados.caminho : '';
       corpo = dados?.corpo;
       metodoPedido = typeof dados?.metodo === 'string' ? dados.metodo.toUpperCase() : undefined;
+      if (Number.isFinite(dados?.timeoutMs)) {
+        timeoutMs = Math.min(TIMEOUT_MAX_MS, Math.max(1_000, Math.round(dados.timeoutMs)));
+      }
     } else {
       return responder(res, 405, { message: 'método não permitido', code: 'proxy_metodo' });
     }
@@ -101,7 +110,7 @@ export default async function handler(req, res) {
 
   const autorizacao = req.headers?.authorization;
   const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), TIMEOUT_MS);
+  const relogio = setTimeout(() => controle.abort(), timeoutMs);
   try {
     const resp = await fetch(`${baseUrl}/rest/v1/${caminho}`, {
       method: metodo,
@@ -120,7 +129,7 @@ export default async function handler(req, res) {
   } catch (e) {
     if (controle.signal.aborted) {
       return responder(res, 504, {
-        message: 'tempo limite excedido no proxy (8s)',
+        message: `tempo limite excedido no proxy (${Math.round(timeoutMs / 1000)}s)`,
         code: 'proxy_timeout',
         timeout: true,
       });

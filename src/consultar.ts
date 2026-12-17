@@ -197,6 +197,9 @@ export async function restViaProxy<T>(
           caminho,
           corpo,
           metodo: corpo === undefined ? 'GET' : 'POST',
+          // v14: o proxy respeita o orçamento do cliente (antes cortava
+          // em 8s fixos e matava a lista de colaboradores em background).
+          timeoutMs: ms,
         }),
         signal: controle.signal,
       });
