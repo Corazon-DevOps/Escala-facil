@@ -68,6 +68,21 @@ confirmação, a página avisa o usuário para confirmar o e-mail antes de entra
 > Se você esquecer as variáveis, a página mostra um aviso amigável pedindo a
 > configuração. Depois de cadastrá-las, faça um **Redeploy** para valerem.
 
+### 7. Depois do deploy: apontar os e-mails para o site (importante)
+
+Sem isso, os links de confirmação de e-mail e de **"esqueci minha senha"**
+apontam para `localhost` e não funcionam para ninguém.
+
+1. Copie o endereço final da Vercel (ex.: `https://escala-facil.vercel.app`).
+2. No Supabase: **Authentication → URL Configuration**.
+3. **Site URL**: cole o endereço da Vercel.
+4. **Redirect URLs**: adicione o mesmo endereço (e, se for testar local,
+   `http://localhost:5173` também).
+5. **Save**.
+
+Pronto: quem esquecer a senha toca em "Receber link por e-mail" na tela de
+login, recebe o link, cria a senha nova e já cai na própria escala.
+
 ## Rodar localmente
 
 ```bash

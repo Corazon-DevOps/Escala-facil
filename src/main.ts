@@ -86,12 +86,31 @@ function telaAuth(mensagem = '', erro = false) {
         ${criar ? 'Já tem conta?' : 'Ainda não tem conta?'}
         <button class="link" id="trocar-modo">${criar ? 'Entrar' : 'Criar conta'}</button>
       </p>
+      ${criar ? '' : `<p class="troca">
+        Esqueceu a senha?
+        <button class="link" id="recuperar-senha">Receber link por e-mail</button>
+      </p>`}
     </section>
   </main>`;
 
   document.getElementById('trocar-modo')?.addEventListener('click', () => {
     modoAuth = criar ? 'entrar' : 'criar';
     telaAuth();
+  });
+
+  document.getElementById('recuperar-senha')?.addEventListener('click', async () => {
+    if (!supabase) return;
+    const campo = document.querySelector<HTMLInputElement>('input[name="email"]');
+    const email = campo?.value.trim() ?? '';
+    if (!email) {
+      telaAuth('Escreve seu e-mail no campo acima e toca de novo em "Receber link por e-mail".', true);
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) return telaAuth(traduzErro(error.message), true);
+    telaAuth('Se esse e-mail tiver conta, enviamos um link para você criar uma senha nova. Olhe a caixa de entrada.');
   });
 
   document.getElementById('form-auth')?.addEventListener('submit', async (e) => {
@@ -105,7 +124,11 @@ function telaAuth(mensagem = '', erro = false) {
     btn.textContent = 'Aguarde…';
 
     if (criar) {
-      const { data, error } = await supabase.auth.signUp({ email, password: senha });
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: senha,
+        options: { emailRedirectTo: window.location.origin },
+      });
       if (error) return telaAuth(traduzErro(error.message), true);
       if (!data.session) {
         modoAuth = 'entrar';
@@ -116,6 +139,42 @@ function telaAuth(mensagem = '', erro = false) {
       const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
       if (error) return telaAuth(traduzErro(error.message), true);
     }
+  });
+}
+
+function telaNovaSenha(session: Session, mensagem = '') {
+  app.innerHTML = `${cabecalho()}
+  <main class="centro">
+    <section class="cartao estreito">
+      <p class="kicker">// senha nova</p>
+      <h2>Crie sua senha nova</h2>
+      ${mensagem ? `<p class="alerta" role="alert">${esc(mensagem)}</p>` : ''}
+      <form id="form-nova-senha" novalidate>
+        <label>Nova senha
+          <input type="password" name="senha" required minlength="6"
+            autocomplete="new-password" placeholder="mínimo 6 caracteres" />
+        </label>
+        <button class="btn btn-dark largo" type="submit" id="btn-nova-senha">
+          Salvar senha nova <span>→</span>
+        </button>
+      </form>
+    </section>
+  </main>`;
+
+  document.getElementById('form-nova-senha')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!supabase) return;
+    const form = e.target as HTMLFormElement;
+    const senha = (form.elements.namedItem('senha') as HTMLInputElement).value;
+    if (senha.length < 6) return telaNovaSenha(session, 'A senha precisa ter pelo menos 6 caracteres.');
+    const btn = document.getElementById('btn-nova-senha') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = 'Salvando…';
+    const { error } = await supabase.auth.updateUser({ password: senha });
+    if (error) return telaNovaSenha(session, traduzErro(error.message));
+    const escala = await buscarEscala(session.user.id);
+    if (escala) telaResultado(session, escala);
+    else telaWizard(session, null);
   });
 }
 
@@ -475,12 +534,20 @@ async function iniciar() {
     else telaWizard(session, null);
   };
 
-  const { data } = await supabase.auth.getSession();
-  await tratarSessao(data.session);
+  let recuperandoSenha = false;
 
   supabase.auth.onAuthStateChange((evento, session) => {
+    if (evento === 'PASSWORD_RECOVERY' && session) {
+      recuperandoSenha = true;
+      telaNovaSenha(session);
+      return;
+    }
+    if (recuperandoSenha) return;
     if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT') void tratarSessao(session);
   });
+
+  const { data } = await supabase.auth.getSession();
+  if (!recuperandoSenha) await tratarSessao(data.session);
 }
 
 void iniciar();
