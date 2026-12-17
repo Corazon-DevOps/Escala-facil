@@ -237,7 +237,7 @@ let geracaoPainel = 0;
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v9-monetizacao-background-20s';
+export const VERSAO_PAINEL = 'painel-v10-progressivo';
 
 
 /**
@@ -251,8 +251,9 @@ async function chamarPainel<T>(
   corpo: unknown,
   restante: () => number,
   rotulo: string,
+  maxMs = 12_000,
 ): Promise<Resposta<T>> {
-  const limite = () => Math.min(12_000, restante());
+  const limite = () => Math.min(maxMs, restante());
   let token = session.access_token || tokenSalvo();
   let resp = await restDireto<T>(CONFIG_REST, caminho, token, limite(), rotulo, corpo);
   if (resp.status === 401 && supabase && restante() > 1_500) {
@@ -457,8 +458,10 @@ export async function telaAdmin(
     anuncios: EspacoAnuncio[];
   }
   marcarEtapa('buscando painel completo (admin_painel)');
+  // Teto curto: se a RPC única pendurar (conexão zumbi no pool), cai
+  // rápido para o render progressivo em vez de segurar o painel.
   const unicoResp = await chamarPainel<PainelUnico>(
-    session, 'rpc/admin_painel', {}, restante, 'admin: admin_painel',
+    session, 'rpc/admin_painel', {}, restante, 'admin: admin_painel', 6_000,
   );
   if (!vigente()) return;
 
@@ -466,6 +469,8 @@ export async function telaAdmin(
   let colabResp: Resposta<Colaborador[]>;
   let planosResp: Resposta<Plano[]>;
   let anunciosResp: Resposta<EspacoAnuncio[]>;
+  // Render progressivo (v10): colaboradores pendentes não seguram o painel.
+  let colaboradoresPendentes = false;
   const veioUnico = !unicoResp.error && !!unicoResp.data?.resumo;
   if (veioUnico && unicoResp.data) {
     resumoResp = { data: unicoResp.data.resumo, error: null };
@@ -480,9 +485,11 @@ export async function telaAdmin(
     marcarEtapa('buscando resumo (admin_resumo)');
     resumoResp = await chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo');
     if (!vigente()) return;
-    marcarEtapa('buscando colaboradores (admin_colaboradores)');
-    colabResp = await chamarPainel<Colaborador[]>(session, 'rpc/admin_colaboradores', {}, restante, 'admin: admin_colaboradores');
-    if (!vigente()) return;
+    // Colaboradores FORA do caminho principal (v10): no retesto logado
+    // admin_resumo passou e admin_colaboradores pendurou até 20s.
+    // Renderiza KPIs/gráficos já; a tabela preenche em background.
+    colaboradoresPendentes = true;
+    colabResp = { data: [], error: null };
     // Monetização FORA do caminho principal (v9): planos/espacos_anuncio
     // penduraram o render no retesto logado mesmo sendo "opcionais".
     // Renderiza com placeholders e busca depois, em background.
@@ -494,7 +501,7 @@ export async function telaAdmin(
     resumoResp.error ? `resumo erro ${resumoResp.error.code ?? ''} ${resumoResp.error.message}` : 'resumo ok',
     colabResp.error ? `colaboradores erro ${colabResp.error.code ?? ''} ${colabResp.error.message}` : `${colabResp.data?.length ?? 0} colaboradores`);
 
-  const erroDados = resumoResp.error ?? colabResp.error;
+  const erroDados = resumoResp.error;
   if (erroDados || !resumoResp.data) {
     if (ehMigracaoFaltando(erroDados)) {
       telaErro('Falta um passo no banco',
@@ -509,7 +516,7 @@ export async function telaAdmin(
   }
 
   const resumo = resumoResp.data as Resumo;
-  const colaboradores = (colabResp.data ?? []) as Colaborador[];
+  let colaboradores = (colabResp.data ?? []) as Colaborador[];
   const planos = (planosResp.data ?? []) as Plano[];
   const anuncios = (anunciosResp.data ?? []) as EspacoAnuncio[];
   const primeiroNome = (colaboradores.find((c) => c.email === session.user.email)?.nome ?? 'Geovane').split(' ')[0];
@@ -564,7 +571,7 @@ export async function telaAdmin(
     <section class="secao admin-colaboradores">
       <p class="kicker">Colaboradores</p>
       <div class="cal-topo">
-        <h2>Quem está usando <small class="muted">(${colaboradores.length})</small></h2>
+        <h2>Quem está usando <small class="muted" id="admin-colab-total">${colaboradoresPendentes ? '(carregando…)' : `(${colaboradores.length})`}</small></h2>
         <div class="admin-ferramentas">
           <input type="search" id="admin-busca" placeholder="Buscar nome ou e-mail…" aria-label="Buscar colaborador" />
           <select id="admin-ordenar" aria-label="Ordenar colaboradores">
@@ -575,6 +582,9 @@ export async function telaAdmin(
           </select>
         </div>
       </div>
+      <div id="admin-colab-status">${colaboradoresPendentes
+        ? '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando colaboradores em segundo plano… os números acima já estão valendo.</p>'
+        : ''}</div>
       <div class="admin-tabela-wrap">
         <table class="admin-tabela">
           <thead><tr>
@@ -641,6 +651,16 @@ export async function telaAdmin(
   const ordenar = document.getElementById('admin-ordenar') as HTMLSelectElement;
 
   const desenharTabela = () => {
+    if (colaboradoresPendentes) {
+      vazio.hidden = true;
+      corpo.innerHTML = Array.from({ length: 4 }, () => `
+        <tr aria-hidden="true"><td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td><td></td></tr>`).join('');
+      return;
+    }
     const termo = busca.value.trim().toLowerCase();
     let lista = colaboradores.filter((c) =>
       !termo || c.nome.toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo));
@@ -679,6 +699,45 @@ export async function telaAdmin(
   busca.addEventListener('input', desenharTabela);
   ordenar.addEventListener('change', desenharTabela);
   desenharTabela();
+
+  // Colaboradores em background (v10): preenchem a tabela quando
+  // chegarem; falha vira aviso na seção, nunca segura o painel.
+  if (colaboradoresPendentes) {
+    const carregarColaboradores = async () => {
+      const status = document.getElementById('admin-colab-status');
+      if (status) {
+        status.innerHTML = '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando colaboradores em segundo plano… os números acima já estão valendo.</p>';
+      }
+      const prazoBg = () => 15_000;
+      const resp = await chamarPainel<Colaborador[]>(
+        session, 'rpc/admin_colaboradores', {}, prazoBg,
+        'admin: admin_colaboradores (background)', 15_000,
+      ).catch(() => null);
+      if (!vigente()) return;
+      const elStatus = document.getElementById('admin-colab-status');
+      if (resp && !resp.error && resp.data) {
+        colaboradores = resp.data;
+        colaboradoresPendentes = false;
+        const total = document.getElementById('admin-colab-total');
+        if (total) total.textContent = `(${colaboradores.length})`;
+        if (elStatus) elStatus.innerHTML = '';
+        desenharTabela();
+        console.info('[admin] colaboradores background:', colaboradores.length);
+        return;
+      }
+      console.warn('[admin] colaboradores background falhou:',
+        resp?.error?.code ?? '', resp?.error?.message ?? 'sem resposta');
+      if (elStatus) {
+        elStatus.innerHTML = `<p class="muted">Não consegui carregar a lista de
+          colaboradores agora${resp?.error?.timeout ? ' (o banco demorou demais)' : ''}.
+          Os números acima seguem valendo.
+          <button class="btn btn-ghost" id="admin-colab-retry" type="button">Tentar de novo</button></p>`;
+        document.getElementById('admin-colab-retry')
+          ?.addEventListener('click', () => { void carregarColaboradores(); });
+      }
+    };
+    void carregarColaboradores();
+  }
 
   // Monetização em background: nunca bloqueia o painel. Timeout curto,
   // falha silenciosa (mantém placeholders).
