@@ -86,11 +86,28 @@ const fmtDiaCurto = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 's
 
 function dataBR(iso: string | null): string {
   if (!iso) return '—';
-  return fmtData.format(new Date(iso)).replace('.', '');
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return fmtData.format(d).replace('.', '');
 }
 function dataHoraBR(iso: string | null): string {
   if (!iso) return 'nunca entrou';
-  return fmtDataHora.format(new Date(iso)).replace('.', '');
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return fmtDataHora.format(d).replace('.', '');
+}
+/**
+ * Rótulo curto de um dia vindo do banco. ATENÇÃO (bug v12, 17/12/2026):
+ * generate_series no Postgres devolve timestamp, então `dia` chega como
+ * "2026-12-17T00:00:00" — e `${dia}T12:00:00` vira data inválida, fazendo
+ * Intl.format lançar RangeError e matar o render inteiro em silêncio.
+ * Aqui normalizamos para yyyy-mm-dd antes de montar a data.
+ */
+function rotuloDia(dia: string): string {
+  const iso = String(dia ?? '').slice(0, 10);
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso || '—';
+  return fmtDiaCurto.format(d).replace('.', '');
 }
 function nomeModelo(id: string | null): string {
   if (!id) return 'sem escala';
@@ -229,15 +246,16 @@ export interface ContextoAdmin {
   voltar: () => void;
 }
 
-// Geração da abertura atual: se o usuário tocar "Tentar de novo" (ou a
-// sessão disparar duas aberturas), respostas atrasadas da abertura velha
-// não sobrescrevem a tela nova.
-let geracaoPainel = 0;
 // Trava anti-reentrada: SIGNED_IN repetido (foco/visibilidade), boot e
 // clique podem chamar telaAdmin várias vezes; cada chamada resetava o
 // skeleton e o prazo de 10s, dando a sensação de "abrindo…" infinito.
 let painelCarregandoPara: string | null = null;
-export const VERSAO_PAINEL = 'painel-v12-simples';
+// Timer de segurança da abertura atual, para o catch externo poder
+// cancelá-lo ao mostrar o erro de render (senão ele sobrescreveria a
+// tela de erro 20s depois com "demorou demais").
+let timerSegurancaPainel: number | undefined;
+let contadorPainel: number | undefined;
+export const VERSAO_PAINEL = 'painel-v13-render';
 
 
 /**
@@ -269,7 +287,45 @@ async function chamarPainel<T>(
   return { ...resp, ms, caminho };
 }
 
+/**
+ * Entrada pública com try/catch em volta de TUDO (v13): exceção no render
+ * nunca mais é engolida deixando o skeleton até o timer de 20s — vira
+ * tela de erro visível com a mensagem, na hora.
+ */
 export async function telaAdmin(
+  app: HTMLElement, session: Session, ctx: ContextoAdmin, forcar = false,
+) {
+  try {
+    await telaAdminInterna(app, session, ctx, forcar);
+  } catch (e) {
+    console.error('[admin] exceção no painel:', e);
+    painelCarregandoPara = null;
+    window.clearTimeout(timerSegurancaPainel);
+    window.clearInterval(contadorPainel);
+    const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    app.innerHTML = `${ctx.cabecalho(ctx.botaoSair())}
+    <main class="admin">
+      <section class="cartao estreito admin-negado">
+        <p class="kicker">Área do admin</p>
+        <h2>Erro ao montar o painel</h2>
+        <p class="muted">Os dados chegaram, mas algo quebrou na montagem da tela.
+        Toque em “Tentar de novo”; se repetir, mande um print desta tela.</p>
+        <p class="muted"><small>${esc(msg)} · ${VERSAO_PAINEL}</small></p>
+        <div class="acoes">
+          <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
+          <button class="btn btn-dark" id="admin-recarregar">Tentar de novo</button>
+        </div>
+      </section>
+    </main>${ctx.rodape()}`;
+    ctx.ligarSair();
+    document.getElementById('admin-voltar')?.addEventListener('click', ctx.voltar);
+    document.getElementById('admin-recarregar')?.addEventListener('click', () => {
+      void telaAdmin(app, session, ctx, true);
+    });
+  }
+}
+
+async function telaAdminInterna(
   app: HTMLElement, session: Session, ctx: ContextoAdmin, forcar = false,
 ) {
   if (!forcar && painelCarregandoPara === session.user.id) {
@@ -277,8 +333,10 @@ export async function telaAdmin(
     return;
   }
   painelCarregandoPara = session.user.id;
-  const geracao = ++geracaoPainel;
-  const vigente = () => geracao === geracaoPainel;
+  // v13: sem guarda de geração descartando resultado válido. A trava
+  // anti-reentrada acima já impede aberturas duplicadas; se um retry
+  // forçado acontecer, a última abertura simplesmente redesenha.
+  const vigente = () => true;
   // Prazo GLOBAL do painel: 10s no total (eh_admin + dados), não por chamada.
   const inicio = Date.now();
   const prazoFinal = inicio + 20_000;
@@ -322,11 +380,10 @@ export async function telaAdmin(
   // TIMER DE SEGURANÇA independente de qualquer promise: se em 10s a tela
   // ainda estiver no skeleton, força o erro. Mesmo que fetch/refresh/race
   // travem por baixo, o usuário nunca fica preso no "abrindo…".
-  const relogioSeguranca = window.setTimeout(() => {
-    if (encerrado || !vigente()) return;
+  const relogioSeguranca = timerSegurancaPainel = window.setTimeout(() => {
+    if (encerrado) return;
     console.error('[admin] timer de segurança disparou na etapa:', etapa);
     encerrar();
-    geracaoPainel++; // invalida respostas atrasadas desta abertura
     moldura(`
       <section class="cartao estreito admin-negado">
         <p class="kicker">Área do admin</p>
@@ -345,7 +402,7 @@ export async function telaAdmin(
       void telaAdmin(app, session, ctx, true);
     });
   }, 20_000);
-  const contador = window.setInterval(() => {
+  const contador = contadorPainel = window.setInterval(() => {
     const el = document.getElementById('admin-tempo');
     if (el) el.textContent = `${Math.floor((Date.now() - inicio) / 1000)}s`;
   }, 500);
@@ -512,14 +569,14 @@ export async function telaAdmin(
   const anuncios = (anunciosResp.data ?? []) as EspacoAnuncio[];
   const primeiroNome = (colaboradores.find((c) => c.email === session.user.email)?.nome ?? 'Geovane').split(' ')[0];
 
-  const serieDias = resumo.cadastros_por_dia.map((p) => ({
-    rotulo: fmtDiaCurto.format(new Date(`${p.dia}T12:00:00`)).replace('.', ''),
-    total: p.total,
+  const serieDias = (resumo.cadastros_por_dia ?? []).map((p) => ({
+    rotulo: rotuloDia(p.dia),
+    total: Number(p.total ?? 0),
   }));
-  const itensModelos = resumo.modelos.map((m) => ({ rotulo: nomeModelo(m.modelo), total: m.total }));
-  const itensMarcacoes = resumo.marcacoes_por_tipo.map((m) => ({
+  const itensModelos = (resumo.modelos ?? []).map((m) => ({ rotulo: nomeModelo(m.modelo), total: Number(m.total ?? 0) }));
+  const itensMarcacoes = (resumo.marcacoes_por_tipo ?? []).map((m) => ({
     rotulo: m.tipo === 'banco_horas' ? 'Banco de horas' : 'Eventos',
-    total: m.total,
+    total: Number(m.total ?? 0),
   }));
 
   const kpi = (valor: number, rotulo: string, detalhe: string) => `
