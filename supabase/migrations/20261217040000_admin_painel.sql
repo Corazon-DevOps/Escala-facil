@@ -72,13 +72,13 @@ begin
   left join public.escalas e on e.user_id = u.id
   left join (
     select
-      user_id,
+      mc.user_id                                        as usuario_id,
       count(*)                                          as total,
-      count(*) filter (where tipo = 'banco_horas')      as banco_horas,
-      count(*) filter (where tipo = 'evento')           as eventos
-    from public.marcacoes
-    group by user_id
-  ) m on m.user_id = u.id
+      count(*) filter (where mc.tipo = 'banco_horas')   as banco_horas,
+      count(*) filter (where mc.tipo = 'evento')        as eventos
+    from public.marcacoes mc
+    group by mc.user_id
+  ) m on m.usuario_id = u.id
   order by u.created_at desc;
 end;
 $$;

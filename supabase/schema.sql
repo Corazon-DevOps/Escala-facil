@@ -385,3 +385,74 @@ $$;
 
 revoke execute on function public.admin_painel() from public, anon;
 grant  execute on function public.admin_painel() to authenticated;
+
+-- ===== correção colaboradores (20261217050000) =====
+-- Erro 42702: "user_id" ambíguo entre o parâmetro de saída da função
+-- (RETURNS TABLE) e a coluna sem qualificação na subquery de marcações.
+-- Versão final com todas as colunas qualificadas; é esta que vale.
+create or replace function public.admin_colaboradores()
+returns table (
+  user_id              uuid,
+  nome                 text,
+  email                text,
+  criado_em            timestamptz,
+  ultimo_acesso        timestamptz,
+  email_confirmado     boolean,
+  modelo               text,
+  etapa                int,
+  data_inicio          date,
+  escala_criada_em     timestamptz,
+  escala_atualizada_em timestamptz,
+  total_marcacoes      bigint,
+  banco_horas          bigint,
+  eventos              bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+set statement_timeout = '8s'
+as $$
+begin
+  if not public.eh_admin() then
+    raise exception 'acesso negado' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    u.id,
+    coalesce(
+      nullif(trim(u.raw_user_meta_data ->> 'nome'), ''),
+      e.nome,
+      split_part(u.email, '@', 1)
+    ),
+    u.email::text,
+    u.created_at,
+    u.last_sign_in_at,
+    (u.email_confirmed_at is not null),
+    e.modelo,
+    e.etapa,
+    e.data_inicio,
+    e.created_at,
+    e.updated_at,
+    coalesce(m.total, 0),
+    coalesce(m.banco_horas, 0),
+    coalesce(m.eventos, 0)
+  from auth.users u
+  left join public.escalas e on e.user_id = u.id
+  left join (
+    select
+      mc.user_id                                        as usuario_id,
+      count(*)                                          as total,
+      count(*) filter (where mc.tipo = 'banco_horas')   as banco_horas,
+      count(*) filter (where mc.tipo = 'evento')        as eventos
+    from public.marcacoes mc
+    group by mc.user_id
+  ) m on m.usuario_id = u.id
+  order by u.created_at desc;
+end;
+$$;
+
+alter function public.admin_colaboradores() set statement_timeout = '8s';
+revoke execute on function public.admin_colaboradores() from public, anon;
+grant  execute on function public.admin_colaboradores() to authenticated;
