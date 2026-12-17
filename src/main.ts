@@ -13,7 +13,11 @@ import {
   formatarDia,
   formatarCompleto,
   formatarMes,
+  cicloTotal,
+  idPersonalizada,
+  ehPersonalizada,
   type Escala,
+  type Bloco,
 } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
@@ -280,25 +284,55 @@ function nomeDaSessao(session: Session, escala?: Escala | null): string {
 function telaOnboarding(session: Session) {
   const nome = nomeDaSessao(session);
   const primeiro = nome.split(' ')[0];
-  app.innerHTML = `${cabecalho(botaoSair())}
-  <main class="centro">
-    <div class="cartao wizard onboarding">
-      ${ilustracaoPraia()}
-      <h1 class="onboarding-titulo">Olá${primeiro ? `, ${esc(primeiro)}` : ''},<br />bem-vindo ao <em>Escala Fácil</em></h1>
-      <p class="sub">Aqui você gerencia sua escala sem esforço: a gente calcula seus dias
-      de trabalho e de folga no ciclo inteiro e monta seu calendário dos próximos meses.</p>
-      <ul class="onboarding-lista">
-        <li><span>☀️</span> Saiba na hora se hoje é trabalho ou folga</li>
-        <li><span>🌴</span> Veja suas próximas folgas e planeje o descanso</li>
-        <li><span>📅</span> Calendário completo, salvo na sua conta</li>
-      </ul>
-      <p class="onboarding-frase">Se planeje para o que mais importa: <strong>sua folga.</strong></p>
-      <button class="btn btn-dark largo" id="onboarding-comecar">Montar minha escala <span>→</span></button>
-    </div>
-  </main>
-  ${rodape()}`;
-  ligarSair();
-  document.getElementById('onboarding-comecar')?.addEventListener('click', () => telaWizard(session, null));
+  const slides = [
+    {
+      icone: '☀️',
+      titulo: `Olá${primeiro ? `, ${esc(primeiro)}` : ''}, bem-vindo ao <em>Escala Fácil</em>`,
+      texto: 'Aqui você gerencia sua escala sem fazer conta de cabeça. A gente calcula o ciclo inteiro para você.',
+    },
+    {
+      icone: '🌴',
+      titulo: 'Sua folga, <em>planejada</em>',
+      texto: 'Veja as próximas folgas com antecedência, marque banco de horas e compromissos no calendário e planeje o descanso.',
+    },
+    {
+      icone: '📅',
+      titulo: 'Se planeje para o que mais importa: <em>sua folga.</em>',
+      texto: 'É rapidinho: escolha o modelo da escala, diga em qual etapa está e quando ela começou. O resto é com a gente.',
+    },
+  ];
+  let atual = 0;
+
+  const render = () => {
+    const slide = slides[atual];
+    const ultimo = atual === slides.length - 1;
+    app.innerHTML = `${cabecalho(botaoSair())}
+    <main class="centro">
+      <div class="cartao wizard onboarding">
+        ${ilustracaoPraia()}
+        <div class="onb-slide" key="${atual}">
+          <span class="onb-icone" aria-hidden="true">${slide.icone}</span>
+          <h1 class="onboarding-titulo">${slide.titulo}</h1>
+          <p class="sub">${slide.texto}</p>
+        </div>
+        <div class="onb-pontos" aria-hidden="true">
+          ${slides.map((_, i) => `<span class="${i === atual ? 'ativo' : ''}"></span>`).join('')}
+        </div>
+        <div class="acoes onb-acoes">
+          ${ultimo ? '<span></span>' : '<button class="btn btn-ghost" id="onb-pular">Pular</button>'}
+          <button class="btn btn-dark" id="onb-proximo">${ultimo ? 'Montar minha escala' : 'Próximo'} <span>→</span></button>
+        </div>
+      </div>
+    </main>
+    ${rodape()}`;
+    ligarSair();
+    document.getElementById('onb-pular')?.addEventListener('click', () => telaWizard(session, null));
+    document.getElementById('onb-proximo')?.addEventListener('click', () => {
+      if (ultimo) telaWizard(session, null);
+      else { atual++; render(); }
+    });
+  };
+  render();
 }
 
 // ---------- Wizard ----------
@@ -308,13 +342,17 @@ interface Rascunho {
   modelo: string;
   etapa: number;
   dataInicio: string;
+  blocosCustom: Array<{ trabalho: number; folga: number }>;
 }
 
 function telaWizard(session: Session, existente: Escala | null) {
   const nomeConhecido = nomeDaSessao(session, existente);
+  const blocosExistentes = existente && ehPersonalizada(existente.modelo)
+    ? modeloPorId(existente.modelo).blocos.map((b) => ({ trabalho: b.trabalho, folga: b.folga }))
+    : [{ trabalho: 6, folga: 2 }, { trabalho: 5, folga: 3 }];
   const rascunho: Rascunho = existente
-    ? { ...existente, nome: existente.nome || nomeConhecido }
-    : { nome: nomeConhecido, modelo: 'ambev', etapa: 0, dataInicio: isoDe(hoje()) };
+    ? { ...existente, nome: existente.nome || nomeConhecido, blocosCustom: blocosExistentes }
+    : { nome: nomeConhecido, modelo: 'ambev', etapa: 0, dataInicio: isoDe(hoje()), blocosCustom: blocosExistentes };
   // com nome vindo do cadastro/escala, o wizard tem 3 passos (sem pedir nome de novo)
   const pedirNome = !nomeConhecido;
   let passo = pedirNome ? 0 : 1;
@@ -323,7 +361,7 @@ function telaWizard(session: Session, existente: Escala | null) {
   const totalExibido = pedirNome ? 4 : 3;
 
   const render = (erro = '') => {
-    const modelo = modeloPorId(rascunho.modelo);
+    const modelo = rascunho.modelo === 'personalizada' ? modeloPorId(idPersonalizada(rascunho.blocosCustom)) : modeloPorId(rascunho.modelo);
     if (rascunho.etapa >= modelo.blocos.length) rascunho.etapa = 0;
 
     const conteudo = [
@@ -343,7 +381,12 @@ function telaWizard(session: Session, existente: Escala | null) {
              <span class="opcao-desc">${esc(m.descricao)}</span>
            </button>`,
          ).join('')}
-       </div>`,
+         <button type="button" class="opcao ${rascunho.modelo === 'personalizada' ? 'ativa' : ''}" data-modelo="personalizada">
+           <span class="opcao-titulo">Personalizada <span class="selo">você monta</span></span>
+           <span class="opcao-desc">Monte a sequência de blocos do seu jeito</span>
+         </button>
+       </div>
+       ${rascunho.modelo === 'personalizada' ? construtorCustom(rascunho.blocosCustom) : ''}`,
       // 3 — etapa
       `<p class="kicker">Passo ${numeroPasso()} de ${totalExibido}</p>
        <h2>Em qual etapa você está agora?</h2>
@@ -391,6 +434,21 @@ function telaWizard(session: Session, existente: Escala | null) {
         render();
       }),
     );
+    document.querySelectorAll<HTMLButtonElement>('[data-bloco-acao]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const [acao, idx] = (b.dataset.blocoAcao as string).split(':');
+        const i = Number(idx);
+        const bloco = rascunho.blocosCustom[i];
+        if (acao === 't-mais' && bloco) bloco.trabalho = Math.min(31, bloco.trabalho + 1);
+        if (acao === 't-menos' && bloco) bloco.trabalho = Math.max(1, bloco.trabalho - 1);
+        if (acao === 'f-mais' && bloco) bloco.folga = Math.min(31, bloco.folga + 1);
+        if (acao === 'f-menos' && bloco) bloco.folga = Math.max(0, bloco.folga - 1);
+        if (acao === 'remover' && rascunho.blocosCustom.length > 1) rascunho.blocosCustom.splice(i, 1);
+        if (acao === 'adicionar' && rascunho.blocosCustom.length < 8) rascunho.blocosCustom.push({ trabalho: 5, folga: 2 });
+        rascunho.etapa = 0;
+        render();
+      }),
+    );
     document.querySelectorAll<HTMLButtonElement>('[data-etapa]').forEach((b) =>
       b.addEventListener('click', () => {
         rascunho.etapa = Number(b.dataset.etapa);
@@ -408,6 +466,9 @@ function telaWizard(session: Session, existente: Escala | null) {
     document.getElementById('avancar')?.addEventListener('click', async () => {
       capturar();
       if (passo === 0 && !rascunho.nome.trim()) return render('Me diz seu nome para eu te chamar direito.');
+      if (passo === 1 && rascunho.modelo === 'personalizada' &&
+          (rascunho.blocosCustom.length === 0 || rascunho.blocosCustom.some((b) => b.trabalho < 1)))
+        return render('Monte pelo menos um bloco com dias de trabalho.');
       if (passo === 3 && !rascunho.dataInicio) return render('Escolha o dia em que a etapa começou.');
       if (passo < totalPassos - 1) {
         passo++;
@@ -416,7 +477,12 @@ function telaWizard(session: Session, existente: Escala | null) {
       const btn = document.getElementById('avancar') as HTMLButtonElement;
       btn.disabled = true;
       btn.textContent = 'Salvando…';
-      const escala: Escala = { ...rascunho, nome: rascunho.nome.trim() };
+      const escala: Escala = {
+        nome: rascunho.nome.trim(),
+        modelo: rascunho.modelo === 'personalizada' ? idPersonalizada(rascunho.blocosCustom) : rascunho.modelo,
+        etapa: rascunho.etapa,
+        dataInicio: rascunho.dataInicio,
+      };
       const erroSalvar = await salvarEscala(session.user.id, escala);
       if (erroSalvar) return render(`Não consegui salvar: ${erroSalvar}`);
       telaResultado(session, escala);
@@ -436,9 +502,33 @@ function telaWizard(session: Session, existente: Escala | null) {
   render();
 }
 
+function construtorCustom(blocos: Array<{ trabalho: number; folga: number }>): string {
+  const trabalho = blocos.reduce((s, b) => s + b.trabalho, 0);
+  const folga = blocos.reduce((s, b) => s + b.folga, 0);
+  const stepper = (acao: string, rotulo: string) =>
+    `<button type="button" class="stepper" data-bloco-acao="${acao}" aria-label="${rotulo}">${rotulo}</button>`;
+  return `<div class="construtor">
+    <p class="construtor-titulo">Sua sequência de blocos</p>
+    ${blocos.map((b, i) => `<div class="bloco-linha">
+      <span class="bloco-nome">Bloco ${i + 1}</span>
+      <span class="bloco-campo">Trabalho ${stepper(`t-menos:${i}`, '−')}<strong>${b.trabalho}</strong>${stepper(`t-mais:${i}`, '+')}</span>
+      <span class="bloco-campo">Folga ${stepper(`f-menos:${i}`, '−')}<strong>${b.folga}</strong>${stepper(`f-mais:${i}`, '+')}</span>
+      ${blocos.length > 1 ? `<button type="button" class="link bloco-remover" data-bloco-acao="remover:${i}">remover</button>` : ''}
+    </div>`).join('')}
+    ${blocos.length < 8 ? '<button type="button" class="btn btn-ghost pequeno" data-bloco-acao="adicionar:0">+ Adicionar bloco</button>' : ''}
+    <p class="conferencia">Prévia do ciclo: <strong>${blocos.map((b) => `${b.trabalho}x${b.folga}`).join(' · ')}</strong>
+      — ${trabalho + folga} dias no total, ${trabalho} de trabalho e ${folga} de folga.</p>
+  </div>`;
+}
+
 function resumoConferencia(r: Rascunho): string {
   if (!r.dataInicio) return '';
-  const escala: Escala = { ...r, nome: r.nome.trim() || 'Você' };
+  const escala: Escala = {
+    nome: r.nome.trim() || 'Você',
+    modelo: r.modelo === 'personalizada' ? idPersonalizada(r.blocosCustom) : r.modelo,
+    etapa: r.etapa,
+    dataInicio: r.dataInicio,
+  };
   const info = infoDoDia(escala, hoje());
   return `<p class="conferencia">Conferindo: hoje você está
     <strong>${info.trabalhando ? 'trabalhando' : 'de folga'}</strong>
@@ -456,6 +546,30 @@ function ligarSair() {
   document.getElementById('sair')?.addEventListener('click', async () => {
     await supabase?.auth.signOut();
   });
+}
+
+interface Marcacao {
+  id: string;
+  data: string;
+  tipo: 'banco_horas' | 'evento';
+  titulo: string;
+  observacao: string;
+}
+
+let marcacoes: Marcacao[] = [];
+let marcacoesIndisponivel = false;
+
+async function carregarMarcacoes(userId: string) {
+  marcacoes = [];
+  marcacoesIndisponivel = false;
+  if (!supabase) return;
+  const { data, error } = await supabase
+    .from('marcacoes')
+    .select('id, data, tipo, titulo, observacao')
+    .eq('user_id', userId)
+    .order('data');
+  if (error) { marcacoesIndisponivel = true; return; }
+  marcacoes = (data ?? []) as Marcacao[];
 }
 
 function telaResultado(session: Session, escala: Escala) {
@@ -523,9 +637,11 @@ function telaResultado(session: Session, escala: Escala) {
         <span><i class="amostra trabalho"></i> trabalho</span>
         <span><i class="amostra folga"></i> folga ☀️</span>
         <span><i class="amostra hoje-amostra"></i> hoje</span>
+        <span><i class="amostra marcacao-amostra"></i> marcação</span>
       </div>
       <div class="calendario" id="calendario"></div>
       <p class="detalhe-dia" id="detalhe-dia"></p>
+      <p class="muted cal-dica">Toque num dia para ver detalhes e marcar banco de horas ou um evento.</p>
     </section>
 
     <section class="secao">
@@ -585,15 +701,18 @@ function telaResultado(session: Session, escala: Escala) {
       const data = new Date(ano, mes, dia);
       const i = infoDoDia(escala, data);
       const ehHoje = data.getTime() === hojeData.getTime();
+      const temMarcacao = marcacoes.some((m) => m.data === isoDe(data));
       html += `<button type="button" class="cal-dia ${i.trabalhando ? 'trabalho' : 'folga'} ${ehHoje ? 'hoje' : ''}"
-        data-dia="${dia}" aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}"><span class="cal-num">${dia}</span>${i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}</button>`;
+        data-dia="${dia}" aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}</button>`;
     }
     calEl.innerHTML = html;
     calEl.querySelectorAll<HTMLButtonElement>('.cal-dia').forEach((b) =>
       b.addEventListener('click', () => {
         calEl.querySelectorAll('.cal-dia.selecionado').forEach((x) => x.classList.remove('selecionado'));
         b.classList.add('selecionado');
-        mostrarDetalhe(new Date(ano, mes, Number(b.dataset.dia)));
+        const dataClicada = new Date(ano, mes, Number(b.dataset.dia));
+        mostrarDetalhe(dataClicada);
+        abrirCartaoDia(session, escala, dataClicada, () => desenhar());
       }),
     );
   };
@@ -614,6 +733,139 @@ function telaResultado(session: Session, escala: Escala) {
 
   desenhar();
   mostrarDetalhe(hoje());
+  void carregarMarcacoes(session.user.id).then(() => desenhar());
+}
+
+function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: () => void) {
+  document.querySelector('.folha-fundo')?.remove();
+  const info = infoDoDia(escala, data);
+  const iso = isoDe(data);
+  const doDia = marcacoes.filter((m) => m.data === iso);
+  let editando: Marcacao | null = null;
+
+  const fundo = document.createElement('div');
+  fundo.className = 'folha-fundo';
+  fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true" aria-label="Detalhes do dia">
+    <span class="folha-alca" aria-hidden="true"></span>
+    <button class="folha-fechar" aria-label="Fechar">✕</button>
+    <p class="kicker">${info.trabalhando ? 'Dia de trabalho' : 'Dia de folga ☀️'}</p>
+    <h2 class="folha-titulo">${esc(formatarCompleto(data))}</h2>
+    <p class="muted">${esc(info.blocoRotulo)} · dia ${info.diaNoTrecho} de ${info.totalTrecho} ·
+      posição ${info.posicaoCiclo}/${info.cicloTotal} do ciclo</p>
+    <div class="folha-marcacoes"></div>
+    <form class="folha-form" novalidate>
+      <p class="folha-form-titulo">Marcar neste dia</p>
+      <div class="folha-tipos" role="radiogroup" aria-label="Tipo de marcação">
+        <label class="folha-tipo"><input type="radio" name="tipo" value="banco_horas" checked /> ⏱️ Banco de horas</label>
+        <label class="folha-tipo"><input type="radio" name="tipo" value="evento" /> 📌 Evento</label>
+      </div>
+      <label>Título
+        <input type="text" name="titulo" maxlength="80" placeholder="Ex.: folga de banco de horas" />
+      </label>
+      <label>Observação <span class="muted">(opcional)</span>
+        <input type="text" name="observacao" maxlength="160" placeholder="Ex.: combinado com o supervisor" />
+      </label>
+      <p class="folha-erro" role="alert" hidden></p>
+      <div class="acoes folha-acoes">
+        <button type="button" class="btn btn-ghost" data-acao="cancelar-edicao" hidden>Cancelar edição</button>
+        <button type="submit" class="btn btn-dark" data-acao="salvar">Salvar marcação</button>
+      </div>
+    </form>
+  </div>`;
+  document.body.appendChild(fundo);
+  requestAnimationFrame(() => fundo.classList.add('aberta'));
+
+  const fechar = () => {
+    fundo.classList.remove('aberta');
+    setTimeout(() => fundo.remove(), 220);
+  };
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+  fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
+
+  const listaEl = fundo.querySelector('.folha-marcacoes') as HTMLDivElement;
+  const form = fundo.querySelector('.folha-form') as HTMLFormElement;
+  const erroEl = fundo.querySelector('.folha-erro') as HTMLParagraphElement;
+  const btnSalvar = fundo.querySelector('[data-acao="salvar"]') as HTMLButtonElement;
+  const btnCancelar = fundo.querySelector('[data-acao="cancelar-edicao"]') as HTMLButtonElement;
+  const campoTitulo = form.elements.namedItem('titulo') as HTMLInputElement;
+  const campoObs = form.elements.namedItem('observacao') as HTMLInputElement;
+
+  const mostrarErro = (msg: string) => { erroEl.textContent = msg; erroEl.hidden = !msg; };
+
+  const desenharLista = () => {
+    const atuais = marcacoes.filter((m) => m.data === iso);
+    listaEl.innerHTML = marcacoesIndisponivel
+      ? '<p class="alerta">As marcações ainda não estão ativas no banco. Rode a migração nova no SQL Editor do Supabase para liberar.</p>'
+      : atuais.length
+        ? atuais.map((m) => `<div class="marcacao-item">
+            <span class="marcacao-icone">${m.tipo === 'banco_horas' ? '⏱️' : '📌'}</span>
+            <span class="marcacao-texto"><strong>${esc(m.titulo)}</strong>
+            <small>${m.tipo === 'banco_horas' ? 'Banco de horas' : 'Evento'}${m.observacao ? ` · ${esc(m.observacao)}` : ''}</small></span>
+            <button type="button" class="link" data-editar="${m.id}">editar</button>
+            <button type="button" class="link" data-excluir="${m.id}">excluir</button>
+          </div>`).join('')
+        : '<p class="muted">Nenhuma marcação neste dia ainda.</p>';
+    listaEl.querySelectorAll<HTMLButtonElement>('[data-editar]').forEach((b) =>
+      b.addEventListener('click', () => {
+        editando = marcacoes.find((m) => m.id === b.dataset.editar) ?? null;
+        if (!editando) return;
+        (form.querySelector(`input[name="tipo"][value="${editando.tipo}"]`) as HTMLInputElement).checked = true;
+        campoTitulo.value = editando.titulo;
+        campoObs.value = editando.observacao;
+        btnSalvar.textContent = 'Salvar alterações';
+        btnCancelar.hidden = false;
+        campoTitulo.focus();
+      }));
+    listaEl.querySelectorAll<HTMLButtonElement>('[data-excluir]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!supabase) return;
+        const { error } = await supabase.from('marcacoes').delete().eq('id', b.dataset.excluir as string);
+        if (error) return mostrarErro('Não consegui excluir. Tente de novo.');
+        marcacoes = marcacoes.filter((m) => m.id !== b.dataset.excluir);
+        desenharLista();
+        aoMudar();
+      }));
+  };
+  desenharLista();
+
+  btnCancelar.addEventListener('click', () => {
+    editando = null;
+    form.reset();
+    btnSalvar.textContent = 'Salvar marcação';
+    btnCancelar.hidden = true;
+    mostrarErro('');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!supabase) return;
+    if (marcacoesIndisponivel) return mostrarErro('Rode a migração nova no Supabase para ativar as marcações.');
+    const tipo = (form.querySelector('input[name="tipo"]:checked') as HTMLInputElement).value as Marcacao['tipo'];
+    const titulo = campoTitulo.value.trim() || (tipo === 'banco_horas' ? 'Banco de horas' : 'Evento');
+    const observacao = campoObs.value.trim();
+    btnSalvar.disabled = true;
+    btnSalvar.textContent = 'Salvando…';
+    if (editando) {
+      const { error } = await supabase.from('marcacoes')
+        .update({ tipo, titulo, observacao }).eq('id', editando.id);
+      btnSalvar.disabled = false;
+      if (error) { btnSalvar.textContent = 'Salvar alterações'; return mostrarErro('Não consegui salvar. Tente de novo.'); }
+      Object.assign(editando, { tipo, titulo, observacao });
+      btnCancelar.click();
+    } else {
+      const { data: nova, error } = await supabase.from('marcacoes')
+        .insert({ user_id: session.user.id, data: iso, tipo, titulo, observacao })
+        .select('id, data, tipo, titulo, observacao').single();
+      btnSalvar.disabled = false;
+      btnSalvar.textContent = 'Salvar marcação';
+      if (error || !nova) return mostrarErro('Não consegui salvar. Se a tabela ainda não existe, rode a migração no Supabase.');
+      marcacoes.push(nova as Marcacao);
+      form.reset();
+    }
+    mostrarErro('');
+    desenharLista();
+    aoMudar();
+  });
 }
 
 // ---------- Boot ----------

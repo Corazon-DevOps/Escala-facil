@@ -48,7 +48,38 @@ export const MODELOS: Modelo[] = [
 ];
 
 export function modeloPorId(id: string): Modelo {
-  return MODELOS.find((m) => m.id === id) ?? MODELOS[0];
+  const preset = MODELOS.find((m) => m.id === id);
+  if (preset) return preset;
+  // escala personalizada: modelo salvo como JSON "personalizada:[{\"t\":6,\"f\":2},...]"
+  if (id.startsWith('personalizada:')) {
+    try {
+      const bruto = JSON.parse(id.slice('personalizada:'.length)) as Array<{ t: number; f: number }>;
+      const blocos = bruto
+        .filter((b) => Number.isFinite(b.t) && Number.isFinite(b.f) && b.t >= 1 && b.f >= 0)
+        .map((b, i) => ({
+          trabalho: Math.min(31, Math.round(b.t)),
+          folga: Math.min(31, Math.round(b.f)),
+          rotulo: `Bloco ${i + 1} · ${Math.round(b.t)}x${Math.round(b.f)}`,
+        }));
+      if (blocos.length) {
+        return {
+          id,
+          nome: 'Escala personalizada',
+          descricao: blocos.map((b) => `${b.trabalho}x${b.folga}`).join(' · '),
+          blocos,
+        };
+      }
+    } catch { /* cai no padrão */ }
+  }
+  return MODELOS[0];
+}
+
+export function idPersonalizada(blocos: Array<{ trabalho: number; folga: number }>): string {
+  return 'personalizada:' + JSON.stringify(blocos.map((b) => ({ t: b.trabalho, f: b.folga })));
+}
+
+export function ehPersonalizada(id: string): boolean {
+  return id.startsWith('personalizada:');
 }
 
 export interface Escala {
