@@ -13,7 +13,7 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_BANCO = 'sidebar-v22-cartao-inteiro';
+export const VERSAO_BANCO = 'sidebar-v23-folha-frente';
 
 export type TipoMovimentacao = 'lancamento' | 'consumo' | 'ajuste' | 'estorno';
 

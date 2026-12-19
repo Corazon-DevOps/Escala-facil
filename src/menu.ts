@@ -354,12 +354,23 @@ export function fecharMenu() {
   }
 }
 
+/**
+ * Fecha a sidebar e só depois executa (folha/modal/tela nova).
+ * Sem isto a folha nascia atrás da sidebar aberta — o menu tem
+ * z-index maior que as folhas — e o formulário ficava escondido.
+ */
+function fecharMenuEDepois(fn: () => void) {
+  if (!aberto) { fn(); return; }
+  fecharMenu();
+  const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.setTimeout(fn, reduzir ? 0 : 280);
+}
+
 function executarAcao(acao: string) {
   if (!ctx) return;
   if (acao === 'ajuda') { abrirAjuda(); return; }
-  fecharMenu();
   // Espera a sidebar sair antes de trocar a tela (animação limpa).
-  window.setTimeout(() => {
+  fecharMenuEDepois(() => {
     if (!ctx) return;
     switch (acao) {
       case 'escala': ctx.acoes.minhaEscala(); break;
@@ -370,7 +381,7 @@ function executarAcao(acao: string) {
       case 'sair': ctx.acoes.sair(); break;
       case 'notificacoes': abrirNotificacoes(); break;
     }
-  }, 180);
+  });
 }
 
 function ligarSidebar(el: HTMLElement) {
@@ -427,6 +438,11 @@ export function abrirFormularioBanco(
   modo: 'adicionar' | 'atualizar',
   aoSalvar?: () => void,
 ) {
+  // Vindo da sidebar: ela encolhe primeiro, a folha entra depois.
+  if (aberto) {
+    fecharMenuEDepois(() => abrirFormularioBanco(modo, aoSalvar));
+    return;
+  }
   document.querySelector('.banco-form-fundo')?.remove();
   const banco = estadoBanco();
   const adicionar = modo === 'adicionar';
@@ -465,10 +481,12 @@ export function abrirFormularioBanco(
     </form>
   </div>`;
   document.body.appendChild(fundo);
+  document.body.classList.add('sem-rolagem');
   requestAnimationFrame(() => fundo.classList.add('aberta'));
 
   const fechar = () => {
     fundo.classList.remove('aberta');
+    document.body.classList.remove('sem-rolagem');
     document.removeEventListener('keydown', aoTeclar);
     window.setTimeout(() => fundo.remove(), 220);
   };
@@ -615,6 +633,7 @@ export function extratoBancoHTML(): string {
 // ---------- ajuda ----------
 
 function abrirAjuda() {
+  if (aberto) { fecharMenuEDepois(abrirAjuda); return; }
   document.querySelector('.ajuda-fundo')?.remove();
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo ajuda-fundo';
@@ -633,9 +652,12 @@ function abrirAjuda() {
     <button class="btn btn-dark detalhe-fechar-btn" type="button" data-fechar>Entendi</button>
   </div>`;
   document.body.appendChild(fundo);
+  document.body.classList.add('sem-rolagem');
   requestAnimationFrame(() => fundo.classList.add('aberta'));
+  fundo.querySelector<HTMLButtonElement>('[data-fechar]')?.focus({ preventScroll: true });
   const fechar = () => {
     fundo.classList.remove('aberta');
+    document.body.classList.remove('sem-rolagem');
     document.removeEventListener('keydown', aoTeclar);
     window.setTimeout(() => fundo.remove(), 220);
   };

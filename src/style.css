@@ -286,7 +286,8 @@ footer{display:flex;gap:14px 28px;flex-wrap:wrap;justify-content:space-between;
 }
 
 /* ---- cartão do dia (bottom sheet) ---- */
-.folha-fundo{position:fixed;inset:0;z-index:60;background:rgba(28,26,23,0);
+/* folha acima da sidebar (z 80) e abaixo do toast (z 90): nunca nasce atrás do menu */
+.folha-fundo{position:fixed;inset:0;z-index:85;background:rgba(28,26,23,0);
   transition:background .25s;display:flex;align-items:flex-end;justify-content:center}
 .folha-fundo.aberta{background:rgba(28,26,23,.45)}
 .folha{position:relative;width:min(560px,100%);max-height:92dvh;overflow-y:auto;
@@ -1291,17 +1292,19 @@ body.menu-aberto .hamburguer span:nth-child(3){transform:translateY(-7.2px) rota
 .menu-lateral[hidden]{display:none}
 .sidebar-fundo{position:absolute;inset:0;background:rgba(28,26,23,0);
   backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);
-  transition:background .3s,backdrop-filter .3s}
+  transition:background .28s ease-in,backdrop-filter .28s ease-in}
 .menu-lateral.aberto .sidebar-fundo{background:rgba(28,26,23,.38);
-  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  transition:background .45s ease-out,backdrop-filter .45s ease-out}
 .sidebar{position:absolute;
   top:calc(12px + env(safe-area-inset-top));left:12px;
   bottom:calc(12px + env(safe-area-inset-bottom));
   width:min(322px,calc(100% - 64px));
   background:rgba(255,253,249,.97);border-radius:30px;
   box-shadow:0 24px 60px rgba(28,26,23,.26),inset 0 0 0 1px rgba(231,224,210,.9);
-  transform:translateX(calc(-100% - 24px)) scale(.985);opacity:0;
-  transition:transform .42s cubic-bezier(.22,.9,.3,1),opacity .3s;
+  transform:translateX(calc(-100% - 36px));opacity:0;will-change:transform;
+  /* saída: recolhe de volta para o canto, um pouco mais rápida */
+  transition:transform .3s cubic-bezier(.55,0,.85,.36),opacity .22s ease-in;
   display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
   scrollbar-width:none;padding:22px 18px 16px}
 .sidebar::-webkit-scrollbar{display:none}
@@ -1310,7 +1313,9 @@ body.menu-aberto .hamburguer span:nth-child(3){transform:translateY(-7.2px) rota
    só com o título quando o menu é mais alto que a tela — quem rola
    é a sidebar inteira, não o conteúdo de cada bloco */
 .sidebar>*{flex:none}
-.menu-lateral.aberto .sidebar{transform:none;opacity:1}
+/* entrada: arrastada do canto esquerdo, pousa suave (easeOutQuint) */
+.menu-lateral.aberto .sidebar{transform:none;opacity:1;
+  transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .32s ease-out}
 .sidebar-topo{display:flex;align-items:center;gap:8px}
 .sidebar-cabeca{flex:1;min-width:0;display:flex;align-items:center;gap:12px;
   border:0;background:transparent;font:inherit;color:var(--ink);cursor:pointer;
