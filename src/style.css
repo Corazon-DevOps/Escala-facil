@@ -1591,3 +1591,101 @@ html.app-instalado .sidebar-item[data-instalar-app]{display:none}
   .sidebar,.sidebar-fundo,.hamburguer span,.sidebar-item,
   .sidebar-saldo-barra span,.sidebar-saldo-delta.sobe{transition:none;animation:none}
 }
+
+/* ---- contagem regressiva da folga (v24) ---- */
+/* Cartão no topo da home, abaixo da saudação e acima das estatísticas.
+   Degradê verde-mar nos dois temas (como na prévia aprovada); a última
+   hora esquenta em âmbar/terracota e a véspera esfria em azulado. */
+.contagem-cartao{margin-top:28px;max-width:720px;border-radius:28px;padding:22px 20px 20px;
+  position:relative;overflow:hidden;color:#f6f4ef;
+  background:linear-gradient(155deg,#1a6152,#0e4238 60%,#123c31);
+  box-shadow:0 18px 38px rgba(14,66,56,.30),inset 0 1px 0 rgba(246,244,239,.16);
+  transition:background .7s}
+.contagem-cartao::after{content:"";position:absolute;right:-52px;top:-52px;width:160px;height:160px;
+  border-radius:50%;background:radial-gradient(circle,rgba(242,192,120,.30),transparent 68%);
+  pointer-events:none}
+.contagem-cartao.ultima-hora{background:linear-gradient(155deg,#b45f14,#8a4a1c 58%,#5c3410);
+  box-shadow:0 18px 38px rgba(138,74,28,.36),inset 0 1px 0 rgba(246,244,239,.16)}
+.contagem-cartao.folga{background:linear-gradient(155deg,#1d7a5f,#14604f 55%,#0e4238)}
+.contagem-cartao.vespera{background:linear-gradient(155deg,#33566b,#1d3a4a 60%,#12262f)}
+.contagem-rotulo{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;
+  letter-spacing:.1em;text-transform:uppercase;opacity:.85;
+  display:flex;justify-content:space-between;gap:8px;position:relative;z-index:1}
+.contagem-miolo{display:flex;align-items:center;gap:18px;margin-top:16px;position:relative;z-index:1}
+.contagem-anel{flex:none;width:118px;height:118px;position:relative}
+.contagem-anel svg{width:100%;height:100%;transform:rotate(-90deg)}
+.contagem-anel-trilha{fill:none;stroke:rgba(246,244,239,.20);stroke-width:9}
+.contagem-anel-prog{fill:none;stroke:url(#contagem-grad);stroke-width:9;stroke-linecap:round;
+  transition:stroke-dashoffset 1s linear}
+.contagem-anel-centro{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.contagem-anel-centro b{font-size:23px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.contagem-anel-centro small{font-size:10.5px;opacity:.8;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase}
+.contagem-solzao{font-size:44px;line-height:1;display:inline-block;animation:contagem-gira 14s linear infinite}
+@keyframes contagem-gira{to{transform:rotate(360deg)}}
+.contagem-texto{flex:1;min-width:0}
+.contagem-grande{font-family:Fraunces,Georgia,serif;font-size:27px;line-height:1.15;font-weight:600}
+.contagem-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.contagem-texto p{font-size:14px;opacity:.92;line-height:1.55;margin-top:7px}
+.contagem-barra{height:6px;border-radius:99px;background:rgba(246,244,239,.20);overflow:hidden;
+  margin-top:16px;position:relative;z-index:1}
+.contagem-barra span{display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#f2c078,#f59a5c);transition:width 1s linear}
+.contagem-rodape{display:flex;justify-content:space-between;gap:8px;margin-top:10px;
+  font-size:12.5px;opacity:.88;position:relative;z-index:1;font-variant-numeric:tabular-nums}
+.contagem-msg{margin-top:14px;background:rgba(246,244,239,.12);border:1px solid rgba(246,244,239,.18);
+  border-radius:16px;padding:12px 14px;font-size:14.5px;line-height:1.55;position:relative;z-index:1}
+.contagem-convite{margin-top:14px;position:relative;z-index:1}
+.contagem-turnos{display:grid;gap:9px;margin-top:14px;position:relative;z-index:1}
+.contagem-turnos button{font:inherit;cursor:pointer;text-align:left;border-radius:16px;
+  padding:13px 15px;min-height:52px;border:1px solid rgba(246,244,239,.35);
+  background:rgba(246,244,239,.10);color:#f6f4ef;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;transition:all .18s}
+.contagem-turnos button:hover,.contagem-turnos button:focus-visible{
+  background:rgba(246,244,239,.20);transform:translateY(-1px)}
+.contagem-turnos b{font-size:15px}
+.contagem-turnos span{font-size:13.5px;opacity:.88;font-variant-numeric:tabular-nums}
+.contagem-confetes{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.contagem-confetes i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;opacity:0;
+  animation:contagem-cai 2.6s ease-in forwards}
+@keyframes contagem-cai{0%{opacity:0;transform:translateY(0) rotate(0)}12%{opacity:1}
+  100%{opacity:0;transform:translateY(340px) rotate(560deg)}}
+@media(max-width:480px){
+  .contagem-cartao{padding:19px 17px 17px;border-radius:24px}
+  .contagem-miolo{gap:14px}
+  .contagem-anel{width:96px;height:96px}
+  .contagem-anel-centro b{font-size:19px}
+  .contagem-solzao{font-size:36px}
+  .contagem-grande{font-size:22.5px}
+  .contagem-texto p{font-size:13.5px}
+}
+@media(max-width:360px){
+  .contagem-anel{width:84px;height:84px}
+  .contagem-grande{font-size:20.5px}
+}
+
+/* toast da virada (desce do topo, como na prévia) */
+.contagem-toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));z-index:95;
+  width:min(440px,calc(100vw - 32px));border-radius:20px;padding:14px 16px;
+  display:flex;gap:12px;align-items:flex-start;
+  transform:translate(-50%,-140%);opacity:0;
+  transition:transform .55s cubic-bezier(.22,.9,.3,1),opacity .55s;
+  box-shadow:0 18px 40px rgba(0,0,0,.30);
+  background:rgba(255,253,249,.97);color:#1c1a17;border:1px solid #e7e0d2}
+.contagem-toast.mostra{transform:translate(-50%,0);opacity:1}
+.contagem-toast-ic{font-size:26px;line-height:1;flex:none}
+.contagem-toast b{font-size:15px;display:block}
+.contagem-toast p{font-size:13.5px;opacity:.85;line-height:1.45;margin-top:2px}
+.contagem-toast-fechar{margin-left:auto;flex:none;background:none;border:0;cursor:pointer;
+  font-size:15px;color:inherit;opacity:.65;padding:6px;min-width:36px;min-height:36px}
+:root[data-tema="escuro"] .contagem-toast{
+  background:rgba(18,39,31,.97);color:#f2ead9;border-color:#2a4a3e}
+:root[data-tema="escuro"] .contagem-cartao{
+  box-shadow:0 18px 38px rgba(0,0,0,.45),inset 0 1px 0 rgba(246,244,239,.14)}
+
+@media(prefers-reduced-motion:reduce){
+  .contagem-solzao{animation:none}
+  .contagem-confetes{display:none}
+  .contagem-cartao,.contagem-anel-prog,.contagem-barra span,
+  .contagem-turnos button,.contagem-toast{transition:none}
+}

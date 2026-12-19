@@ -24,7 +24,8 @@ import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
-import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes } from './notificacoes';
+import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou } from './notificacoes';
+import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
 import {
   hamburguerHTML, iniciarMenu, definirContextoMenu, fecharMenu,
@@ -940,7 +941,12 @@ function telaResultado(session: Session, escala: Escala) {
   const statusHoje = info.trabalhando
     ? `Hoje é dia de <em>trabalho</em>.`
     : `Hoje é dia de <em>folga</em>. Aproveita! 🌴`;
-  const seloFolga = folgaHoje
+  // Contagem da folga (v24): com turno conhecido, o cartão substitui o
+  // selo; sem turno, o selo fica e o cartão vira convite de 1 toque.
+  const turnoContagem = turnoEfetivo(turmaAtual, session.user.id);
+  const seloFolga = turnoContagem
+    ? ''
+    : folgaHoje
     ? `<div class="selo-folga hoje-folga" role="status"><span class="selo-sol">${SOL}</span>
          <span><strong>É hoje: dia de folga!</strong><small>Sol, descanso e zero despertador. Aproveita, ${esc(primeiroNome)}.</small></span>
          <span class="confetes" aria-hidden="true">${'<i></i>'.repeat(14)}</span></div>`
@@ -967,6 +973,7 @@ function telaResultado(session: Session, escala: Escala) {
       <p class="status-hoje">${statusHoje}</p>
       <p class="sub">${esc(detalheHoje)}</p>
       ${seloFolga}
+      <div id="contagem-folga"></div>
       <div class="stats">
         <div class="stat"><span class="stat-num">${info.posicaoCiclo}<small>/${info.cicloTotal}</small></span><span class="stat-rotulo">dia do ciclo</span>
           <div class="barra"><span style="width:${pctCiclo}%"></span></div></div>
@@ -1029,6 +1036,32 @@ function telaResultado(session: Session, escala: Escala) {
   </main>`;
 
   ligarSair();
+  ligarContagem({
+    userId: session.user.id,
+    escala,
+    turmaServidor: turmaAtual,
+    datasBanco: () =>
+      new Set(marcacoes.filter((m) => m.tipo === 'banco_horas').map((m) => m.data)),
+    aoEscolherTurno: (turno: Turno) => {
+      salvarTurnoLocal(session.user.id, turno);
+      const gravarTurma = async () => {
+        // Adm escolhe só para a contagem; quem não tem turma grava como
+        // turma de verdade (entra no mapa) se a migração v24 já rodou.
+        // Sem a migração, a escolha fica neste aparelho e nada quebra.
+        if (supabase && !['A', 'B', 'C', 'ADM'].includes(turmaAtual ?? '')) {
+          const { error } = await consultar(
+            (signal) => supabase!.rpc('definir_minha_turma', { p_turma: turno }).retry(false).abortSignal(signal),
+            6_000,
+            'definir_minha_turma',
+          );
+          if (!error) turmaAtual = turno;
+        }
+        telaResultado(session, escala);
+      };
+      void gravarTurma();
+    },
+    aoCelebrar: (dados) => { void notificarFolgaChegou(dados); },
+  });
   agendarConviteInstalacao();
   document.getElementById('editar')?.addEventListener('click', () => telaWizard(session, escala));
   document.getElementById('compartilhar-folga')?.addEventListener('click', async (e) => {

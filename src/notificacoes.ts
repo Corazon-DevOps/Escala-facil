@@ -11,6 +11,13 @@
 //
 // Atualização sem custo: busca ao entrar, ao voltar o foco para a aba
 // e a cada 60s com a aba visível. Push web fica para uma fase 2.
+//
+// Contagem da folga (v24): quando a folga chega, nasce também um item
+// "🌴 Sua folga chegou!" aqui. Quem detecta a virada é o aparelho
+// (contagem.ts); o item é gravado no banco pela RPC
+// registrar_folga_chegou (migração 20261219180000) e, enquanto ela não
+// for rodada, fica guardado só neste aparelho — o sininho funciona do
+// mesmo jeito, sem prometer push com o app fechado.
 
 import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
@@ -20,7 +27,7 @@ const VERSAO = 'sininho-v2-icone-refinado';
 
 interface Notificacao {
   id: string;
-  tipo: 'banco_agendado' | 'banco_cancelado';
+  tipo: 'banco_agendado' | 'banco_cancelado' | 'folga_chegou';
   titulo: string;
   corpo: string;
   data_evento: string | null;
@@ -40,6 +47,46 @@ const CORACAO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6
 
 let usuarioId: string | null = null;
 let lista: Notificacao[] = [];
+let listaServidor: Notificacao[] = [];
+// Itens "folga chegou" ainda só neste aparelho (migração v24 não rodada
+// ou RPC ainda não confirmada). Somem daqui quando o servidor devolve
+// o mesmo item (mesmo tipo + data do bloco).
+let listaLocal: Notificacao[] = [];
+
+const chaveLocais = (id: string) => `escala-facil:notif-locais:${id}`;
+
+function carregarLocais() {
+  listaLocal = [];
+  if (!usuarioId) return;
+  try {
+    const bruto = localStorage.getItem(chaveLocais(usuarioId));
+    const parsed = bruto ? (JSON.parse(bruto) as Notificacao[]) : [];
+    if (Array.isArray(parsed)) {
+      listaLocal = parsed.filter((n) => n && n.tipo === 'folga_chegou' && typeof n.id === 'string');
+    }
+  } catch { /* aparelho sem storage: sininho segue só com o servidor */ }
+}
+
+function salvarLocais() {
+  if (!usuarioId) return;
+  try {
+    localStorage.setItem(chaveLocais(usuarioId), JSON.stringify(listaLocal));
+  } catch { /* idem */ }
+}
+
+function mesclar() {
+  const noServidor = new Set(
+    listaServidor.filter((n) => n.tipo === 'folga_chegou').map((n) => n.data_evento),
+  );
+  const locaisVivos = listaLocal.filter((n) => !noServidor.has(n.data_evento));
+  if (locaisVivos.length !== listaLocal.length) {
+    listaLocal = locaisVivos;
+    salvarLocais();
+  }
+  lista = [...listaLocal, ...listaServidor].sort(
+    (a, b) => new Date(b.criado_em).getTime() - new Date(a.criado_em).getTime(),
+  );
+}
 // null = ainda não sabemos (sino escondido); false = migração faltando
 // (sino escondido); true = tabela existe (sino visível).
 let disponivel: boolean | null = null;
@@ -117,15 +164,18 @@ async function buscar() {
     );
     if (error) {
       if (ehMigracaoFaltando(error)) {
-        disponivel = false;
-        lista = [];
+        // Sem a tabela, o sino só aparece se houver item local da folga.
+        listaServidor = [];
+        mesclar();
+        disponivel = listaLocal.length > 0;
         atualizarSino();
       }
       // Outro erro (rede/timeout): mantém o estado e tenta no próximo foco.
       return;
     }
     disponivel = true;
-    lista = data ?? [];
+    listaServidor = data ?? [];
+    mesclar();
     const total = naoLidas();
     // Balança quando chega novidade — e uma vez ao entrar, se já havia
     // algo esperando (igual ao sininho do Instagram chamando atenção).
@@ -143,7 +193,10 @@ export function iniciarNotificacoes(session: Session) {
   usuarioId = session.user.id;
   if (!mesmoUsuario) {
     lista = [];
-    disponivel = null;
+    listaServidor = [];
+    carregarLocais();
+    mesclar();
+    disponivel = listaLocal.length > 0 ? true : null;
     naoLidasAntes = 0;
     primeiraBusca = true;
   }
@@ -165,11 +218,60 @@ export function iniciarNotificacoes(session: Session) {
 export function pararNotificacoes() {
   usuarioId = null;
   lista = [];
+  listaServidor = [];
+  listaLocal = [];
   disponivel = null;
   naoLidasAntes = 0;
   primeiraBusca = true;
   if (relogio) { clearInterval(relogio); relogio = null; }
   document.querySelector('.notif-fundo')?.remove();
+}
+
+/**
+ * A folga chegou (contagem v24): cria o item no sininho, uma vez por
+ * bloco. Nasce local na hora (sino balança já) e tenta gravar no banco
+ * pela RPC; se a migração ainda não foi rodada, fica só no aparelho.
+ */
+export async function notificarFolgaChegou(dados: { mensagem: string; blocoInicioIso: string }) {
+  if (!usuarioId) return;
+  const idLocal = `local:folga:${dados.blocoInicioIso}`;
+  const jaExiste =
+    listaLocal.some((n) => n.id === idLocal) ||
+    listaServidor.some((n) => n.tipo === 'folga_chegou' && n.data_evento === dados.blocoInicioIso);
+  if (!jaExiste) {
+    listaLocal = [
+      {
+        id: idLocal,
+        tipo: 'folga_chegou',
+        titulo: '🌴 Sua folga chegou!',
+        corpo: dados.mensagem,
+        data_evento: dados.blocoInicioIso,
+        lida: false,
+        curtida: false,
+        criado_em: new Date().toISOString(),
+      },
+      ...listaLocal,
+    ];
+    salvarLocais();
+    mesclar();
+    disponivel = true;
+    naoLidasAntes = naoLidas();
+    atualizarSino(true);
+  }
+  if (!supabase) return;
+  const { error } = await consultar(
+    (signal) => supabase!
+      .rpc('registrar_folga_chegou', {
+        p_corpo: dados.mensagem,
+        p_data_evento: dados.blocoInicioIso,
+      })
+      .retry(false)
+      .abortSignal(signal),
+    8_000,
+    'registrar_folga_chegou',
+  );
+  if (!error) void buscar(); // servidor devolve o item e o local sai de cena
+  // Com erro (migração faltando/rede), o item local já está no sininho.
 }
 
 // ---------- modal ----------
@@ -197,8 +299,9 @@ function dataEventoBonita(iso: string | null): string {
 
 function itemHTML(n: Notificacao): string {
   const cancelado = n.tipo === 'banco_cancelado';
+  const icone = cancelado ? '✕' : n.tipo === 'folga_chegou' ? '🌴' : '⏱️';
   return `<article class="notif-item ${n.lida ? '' : 'nao-lida'}" data-notif="${n.id}">
-    <span class="notif-icone ${cancelado ? 'cancelado' : ''}" aria-hidden="true">${cancelado ? '✕' : '⏱️'}</span>
+    <span class="notif-icone ${cancelado ? 'cancelado' : ''}" aria-hidden="true">${icone}</span>
     <div class="notif-texto">
       <p class="notif-titulo">${esc(n.titulo)}</p>
       <p class="notif-corpo">${esc(n.corpo)}</p>
@@ -224,7 +327,7 @@ export function abrirNotificacoes() {
         ? lista.map(itemHTML).join('')
         : `<div class="notif-vazia">${SINO}
              <p><strong>Nenhuma notificação por aqui</strong></p>
-             <p class="muted">Quando a gestão agendar um banco de horas para você, o aviso aparece aqui.</p>
+             <p class="muted">Quando a gestão agendar um banco de horas para você — ou quando sua folga chegar 🌴 — o aviso aparece aqui.</p>
            </div>`}
     </div>
   </div>`;
@@ -254,17 +357,27 @@ export function abrirNotificacoes() {
 }
 
 async function marcarLidas(fundo: HTMLElement, ids: string[]) {
-  if (!supabase || !usuarioId) return;
-  const { error } = await supabase
-    .from('notificacoes')
-    .update({ lida: true, lida_em: new Date().toISOString() })
-    .in('id', ids)
-    .eq('user_id', usuarioId);
-  if (error) {
-    console.warn('[escala] não consegui marcar notificações como lidas:', error.message);
-    return; // próxima busca traz o estado real de volta
+  if (!usuarioId) return;
+  const idsLocais = ids.filter((id) => id.startsWith('local:'));
+  const idsServidor = ids.filter((id) => !id.startsWith('local:'));
+  if (idsLocais.length) {
+    listaLocal = listaLocal.map((n) => (idsLocais.includes(n.id) ? { ...n, lida: true } : n));
+    salvarLocais();
   }
-  lista = lista.map((n) => (ids.includes(n.id) ? { ...n, lida: true } : n));
+  if (idsServidor.length) {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from('notificacoes')
+      .update({ lida: true, lida_em: new Date().toISOString() })
+      .in('id', idsServidor)
+      .eq('user_id', usuarioId);
+    if (error) {
+      console.warn('[escala] não consegui marcar notificações como lidas:', error.message);
+      return; // próxima busca traz o estado real de volta
+    }
+    listaServidor = listaServidor.map((n) => (idsServidor.includes(n.id) ? { ...n, lida: true } : n));
+  }
+  mesclar();
   naoLidasAntes = naoLidas();
   fundo.querySelectorAll('.notif-item.nao-lida').forEach((el) => {
     el.classList.remove('nao-lida');
@@ -274,7 +387,7 @@ async function marcarLidas(fundo: HTMLElement, ids: string[]) {
 }
 
 async function alternarCurtida(btn: HTMLButtonElement) {
-  if (!supabase || !usuarioId) return;
+  if (!usuarioId) return;
   const id = btn.dataset.curtir as string;
   const notif = lista.find((n) => n.id === id);
   if (!notif) return;
@@ -289,6 +402,13 @@ async function alternarCurtida(btn: HTMLButtonElement) {
     void btn.offsetWidth;
     btn.classList.add('pop');
   }
+  if (id.startsWith('local:')) {
+    listaLocal = listaLocal.map((n) => (n.id === id ? { ...n, curtida: novoValor } : n));
+    salvarLocais();
+    mesclar();
+    return;
+  }
+  if (!supabase) return;
   const { error } = await supabase
     .from('notificacoes')
     .update({ curtida: novoValor, curtida_em: novoValor ? new Date().toISOString() : null })
