@@ -14,6 +14,7 @@ import {
   formatarCompleto,
   formatarMes,
   cicloTotal,
+  somarDias,
   idPersonalizada,
   ehPersonalizada,
   type Escala,
@@ -25,6 +26,14 @@ import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes } from './notificacoes';
 import { iniciarTema, toggleTemaHTML } from './tema';
+import {
+  hamburguerHTML, iniciarMenu, definirContextoMenu, fecharMenu,
+  abrirFormularioBanco, extratoBancoHTML,
+} from './menu';
+import {
+  iniciarBanco, pararBanco, carregarBanco, estadoBanco,
+  formatarMinutos, lerHoras,
+} from './banco';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -34,8 +43,11 @@ const esc = (s: string) =>
 const SOL = `<svg class="sol-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></g></svg>`;
 
 function cabecalho(extra = ''): string {
+  // Com `extra` é tela logada: hambúrguer à esquerda, antes da marca.
+  // Sem extra (login/cadastro) não há menu — só o toggle de tema.
   return `
   <header class="nav">
+    ${extra ? hamburguerHTML() : ''}
     <a class="brand" href="#"><span class="brand-mark">${SOL}</span> Escala <span>Fácil</span></a>
     ${extra || `<span class="nav-acoes">${toggleTemaHTML()}</span>`}
   </header>`;
@@ -296,6 +308,7 @@ function nomeDaSessao(session: Session, escala?: Escala | null): string {
 }
 
 function telaOnboarding(session: Session) {
+  atualizarMenu(session, 'outra');
   const nome = nomeDaSessao(session);
   const primeiro = nome.split(' ')[0];
   const slides = [
@@ -361,6 +374,7 @@ interface Rascunho {
 }
 
 function telaWizard(session: Session, existente: Escala | null) {
+  atualizarMenu(session, 'outra');
   const nomeConhecido = nomeDaSessao(session, existente);
   const blocosExistentes = existente && ehPersonalizada(existente.modelo)
     ? modeloPorId(existente.modelo).blocos.map((b) => ({ trabalho: b.trabalho, folga: b.folga }))
@@ -558,22 +572,28 @@ function resumoConferencia(r: Rascunho): string {
 let sessaoAtual: Session | null = null;
 let escalaAtual: Escala | null = null;
 let souAdmin = false;
+let turmaAtual: string | null = null;
+let telaAtualGlobal: 'escala' | 'perfil' | 'banco' | 'admin' | 'outra' = 'outra';
 
 const ICONE_PAINEL = `<svg class="nav-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
 
 function botaoSair(): string {
+  // Topo direito só com uso rápido: tema + sininho (+ Admin).
+  // O Sair mora no rodapé da sidebar (menu.ts).
   const admin = souAdmin
-    ? `<a class="link-admin" href="#admin" id="ir-admin" aria-label="Painel do administrador">${ICONE_PAINEL}<span>Admin</span></a><span class="nav-divisor" aria-hidden="true"></span>`
+    ? `<a class="link-admin" href="#admin" id="ir-admin" aria-label="Painel do administrador">${ICONE_PAINEL}<span>Admin</span></a>`
     : '';
-  return `<span class="nav-acoes">${toggleTemaHTML()}${sininhoHTML()}${admin}<button class="link sair" id="sair">Sair</button></span>`;
+  return `<span class="nav-acoes">${toggleTemaHTML()}${sininhoHTML()}${admin}</span>`;
+}
+
+async function sairDoApp() {
+  fecharMenu();
+  if (location.hash === '#admin') history.replaceState(null, '', location.pathname);
+  await supabase?.auth.signOut();
 }
 
 function ligarSair() {
   ligarSininho();
-  document.getElementById('sair')?.addEventListener('click', async () => {
-    if (location.hash === '#admin') history.replaceState(null, '', location.pathname);
-    await supabase?.auth.signOut();
-  });
   document.getElementById('ir-admin')?.addEventListener('click', (e) => {
     e.preventDefault();
     if (!sessaoAtual) return;
@@ -583,6 +603,7 @@ function ligarSair() {
 }
 
 async function abrirAdmin(session: Session) {
+  atualizarMenu(session, 'admin');
   await telaAdmin(app, session, {
     cabecalho,
     rodape,
@@ -596,12 +617,290 @@ async function abrirAdmin(session: Session) {
   });
 }
 
+
+// ---------- menu lateral (sidebar) ----------
+
+function atualizarMenu(session: Session, tela: typeof telaAtualGlobal) {
+  telaAtualGlobal = tela;
+  const nome = nomeDaSessao(session, escalaAtual) || escalaAtual?.nome || '';
+  definirContextoMenu({
+    nome,
+    email: session.user.email ?? '',
+    turma: turmaAtual,
+    modeloNome: escalaAtual ? modeloPorId(escalaAtual.modelo).nome : null,
+    souAdmin,
+    temEscala: Boolean(escalaAtual),
+    telaAtual: tela,
+    acoes: {
+      minhaEscala: () => {
+        history.replaceState(null, '', location.pathname);
+        if (escalaAtual) telaResultado(session, escalaAtual);
+        else telaOnboarding(session);
+      },
+      perfil: () => telaPerfil(session),
+      banco: () => telaBanco(session),
+      exportarFolgas: () => { void exportarFolgas(session); },
+      painelAdmin: () => {
+        history.replaceState(null, '', '#admin');
+        void abrirAdmin(session);
+      },
+      sair: () => { void sairDoApp(); },
+      aoMudarBanco: () => {
+        if (telaAtualGlobal === 'banco') telaBanco(session, true);
+      },
+    },
+  });
+}
+
+async function buscarMinhaTurma() {
+  turmaAtual = null;
+  if (!supabase) return;
+  const { data, error } = await consultar<string | null>(
+    (signal) => supabase!.rpc('minha_turma').retry(false).abortSignal(signal),
+    6_000,
+    'minha_turma',
+  );
+  // Sem a migração do saldo, a função não existe: sidebar mostra
+  // "sem turma definida" e nada quebra.
+  if (!error && typeof data === 'string' && data) turmaAtual = data;
+}
+
+// ---------- tela Banco de horas ----------
+
+function telaBanco(session: Session, redesenho = false) {
+  atualizarMenu(session, 'banco');
+  const banco = estadoBanco();
+  const saldo = banco.saldoMinutos;
+  const porDia = banco.minutosPorDia;
+  const dias = porDia > 0 ? saldo / porDia : 0;
+  app.innerHTML = `${cabecalho(botaoSair())}
+  <main class="resultado banco-tela">
+    <section class="hero-resultado">
+      <p class="eyebrow"><span class="dot"></span> banco de horas</p>
+      <h1>Seu saldo, <em>sem conta de cabeça.</em></h1>
+      <p class="sub">Adicione as horas que você tem no sistema da empresa.
+      Cada banco tirado — marcado por você ou agendado pela gestão —
+      desconta sozinho; se cancelar, as horas voltam.</p>
+      <section class="banco-cartao${saldo < 0 ? ' negativo' : ''}" aria-label="Saldo de banco de horas">
+        <p class="sidebar-saldo-rotulo">Saldo de banco de horas</p>
+        <p class="banco-cartao-numero">${banco.disponivel === null ? '…' : esc(formatarMinutos(saldo))}</p>
+        <p class="sidebar-saldo-detalhe">${banco.disponivel === false
+          ? 'Falta ativar o saldo no banco (migração nova no Supabase).'
+          : saldo > 0
+            ? `Rende ${dias >= 10 ? Math.floor(dias) : dias.toFixed(1).replace('.', ',')} ${dias < 2 ? 'dia' : 'dias'} de banco · 1 dia = ${esc(formatarMinutos(porDia))}`
+            : saldo === 0
+              ? `1 dia de banco = ${esc(formatarMinutos(porDia))}. Adicione suas horas para começar.`
+              : 'Saldo negativo — o app só avisa, quem manda é a empresa.'}</p>
+        <div class="sidebar-saldo-botoes">
+          <button type="button" class="sidebar-saldo-btn principal" data-banco-form="adicionar"
+            ${banco.disponivel === false ? 'disabled' : ''}>＋ Adicionar horas</button>
+          <button type="button" class="sidebar-saldo-btn" data-banco-form="atualizar"
+            ${banco.disponivel === false ? 'disabled' : ''}>Atualizar saldo</button>
+        </div>
+      </section>
+    </section>
+    <section class="secao">
+      <p class="kicker">Histórico</p>
+      <h2>Movimentações</h2>
+      <div id="banco-extrato">${extratoBancoHTML()}</div>
+      <div class="acoes fim">
+        <button class="btn btn-ghost" id="banco-voltar">← Minha escala</button>
+      </div>
+    </section>
+    ${rodape()}
+  </main>`;
+  ligarSair();
+  app.querySelectorAll<HTMLElement>('[data-banco-form]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      abrirFormularioBanco(
+        btn.dataset.bancoForm === 'atualizar' ? 'atualizar' : 'adicionar',
+        () => telaBanco(session, true),
+      );
+    }));
+  document.getElementById('banco-voltar')?.addEventListener('click', () => {
+    if (escalaAtual) telaResultado(session, escalaAtual);
+    else telaOnboarding(session);
+  });
+  if (!redesenho) {
+    void carregarBanco().then(() => {
+      if (telaAtualGlobal === 'banco') telaBanco(session, true);
+    });
+  }
+}
+
+// ---------- tela Perfil ----------
+
+function telaPerfil(session: Session, mensagem = '', erro = false) {
+  atualizarMenu(session, 'perfil');
+  const nome = nomeDaSessao(session, escalaAtual) || escalaAtual?.nome || '';
+  const modelo = escalaAtual ? modeloPorId(escalaAtual.modelo) : null;
+  const banco = estadoBanco();
+  app.innerHTML = `${cabecalho(botaoSair())}
+  <main class="resultado perfil-tela">
+    <section class="hero-resultado">
+      <p class="eyebrow"><span class="dot"></span> perfil</p>
+      <h1>Olá, <em>${esc(nome.split(' ')[0] || 'colaborador')}.</em></h1>
+      ${mensagem ? `<p class="${erro ? 'alerta' : 'sucesso'}" role="status" style="margin-top:20px">${esc(mensagem)}</p>` : ''}
+      <div class="perfil-grade">
+        <section class="cartao perfil-cartao">
+          <p class="kicker">Seus dados</p>
+          <form id="form-perfil" novalidate>
+            <label>Seu nome
+              <input type="text" name="nome" value="${esc(nome)}" autocomplete="name" maxlength="80" />
+            </label>
+            <label>E-mail
+              <input type="email" value="${esc(session.user.email ?? '')}" disabled />
+            </label>
+            <button class="btn btn-dark largo" type="submit" id="btn-perfil">Salvar nome</button>
+          </form>
+          <dl class="perfil-fatos">
+            <div><dt>Turma / turno</dt><dd>${turmaAtual ? esc(turmaAtual === 'ADM' ? 'Adm' : `Turma ${turmaAtual}`) : 'Sem turma definida'}</dd></div>
+            <div><dt>Modelo de escala</dt><dd>${modelo ? esc(modelo.nome) : 'Ainda não montou'}</dd></div>
+            ${escalaAtual ? `<div><dt>Etapa atual</dt><dd>${esc(modelo!.blocos[escalaAtual.etapa]?.rotulo ?? '')} · desde ${esc(escalaAtual.dataInicio.split('-').reverse().join('/'))}</dd></div>` : ''}
+            <div><dt>Saldo de banco</dt><dd>${banco.disponivel ? esc(formatarMinutos(banco.saldoMinutos)) : '—'}</dd></div>
+          </dl>
+          <div class="acoes fim">
+            ${escalaAtual
+              ? '<button class="btn btn-ghost" id="perfil-editar-escala">Editar minha escala</button>'
+              : '<button class="btn btn-ghost" id="perfil-montar-escala">Montar minha escala</button>'}
+            <button class="btn btn-ghost" id="perfil-banco">Banco de horas</button>
+          </div>
+        </section>
+        <section class="cartao perfil-cartao">
+          <p class="kicker">Segurança</p>
+          <h2>Trocar senha</h2>
+          <form id="form-senha-perfil" novalidate>
+            <label>Nova senha
+              <input type="password" name="senha" minlength="6" autocomplete="new-password"
+                placeholder="mínimo 6 caracteres" />
+            </label>
+            <button class="btn btn-dark largo" type="submit" id="btn-senha-perfil">Salvar senha nova</button>
+          </form>
+          <p class="muted perfil-nota">A turma é definida pela gestão no painel
+          do administrador. Se a sua estiver errada, fale com o Geovane.</p>
+        </section>
+      </div>
+    </section>
+    ${rodape()}
+  </main>`;
+  ligarSair();
+  document.getElementById('perfil-editar-escala')?.addEventListener('click', () => {
+    if (escalaAtual) telaWizard(session, escalaAtual);
+  });
+  document.getElementById('perfil-montar-escala')?.addEventListener('click', () => telaOnboarding(session));
+  document.getElementById('perfil-banco')?.addEventListener('click', () => telaBanco(session));
+  document.getElementById('form-perfil')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!supabase) return;
+    const campo = (e.target as HTMLFormElement).elements.namedItem('nome') as HTMLInputElement;
+    const novoNome = campo.value.trim();
+    if (!novoNome) return telaPerfil(session, 'Me diz seu nome para eu te chamar direito.', true);
+    const btn = document.getElementById('btn-perfil') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = 'Salvando…';
+    const { error } = await supabase.auth.updateUser({ data: { nome: novoNome } });
+    if (error) return telaPerfil(session, traduzErro(error.message), true);
+    if (escalaAtual) {
+      escalaAtual = { ...escalaAtual, nome: novoNome };
+      await salvarEscala(session.user.id, escalaAtual);
+    }
+    telaPerfil(session, 'Nome atualizado. A sidebar já mostra o novo.');
+  });
+  document.getElementById('form-senha-perfil')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!supabase) return;
+    const campo = (e.target as HTMLFormElement).elements.namedItem('senha') as HTMLInputElement;
+    if (campo.value.length < 6) return telaPerfil(session, 'A senha precisa ter pelo menos 6 caracteres.', true);
+    const btn = document.getElementById('btn-senha-perfil') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = 'Salvando…';
+    const { error } = await supabase.auth.updateUser({ password: campo.value });
+    if (error) return telaPerfil(session, traduzErro(error.message), true);
+    telaPerfil(session, 'Senha nova salva. Use ela no próximo acesso.');
+  });
+}
+
+// ---------- exportar folgas (.ics) ----------
+
+async function exportarFolgas(session: Session) {
+  if (!escalaAtual) return;
+  const escala = escalaAtual;
+  await carregarMarcacoes(session.user.id);
+  const inicio = hoje();
+  const fim = somarDias(inicio, 183); // próximos ~6 meses
+  const carimbo = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const dataICS = (d: Date) => isoDe(d).replace(/-/g, '');
+  const eventos: string[] = [];
+  const evento = (uid: string, de: Date, ateExclusivo: Date, titulo: string, descricao: string) => {
+    eventos.push([
+      'BEGIN:VEVENT',
+      `UID:${uid}@escala-facil`,
+      `DTSTAMP:${carimbo}`,
+      `DTSTART;VALUE=DATE:${dataICS(de)}`,
+      `DTEND;VALUE=DATE:${dataICS(ateExclusivo)}`,
+      `SUMMARY:${titulo}`,
+      `DESCRIPTION:${descricao}`,
+      'END:VEVENT',
+    ].join('\r\n'));
+  };
+  // Faixas de folga do ciclo
+  let cursor = inicio;
+  while (cursor <= fim) {
+    if (!infoDoDia(escala, cursor).trabalhando) {
+      const comeco = cursor;
+      while (cursor <= fim && !infoDoDia(escala, cursor).trabalhando) cursor = somarDias(cursor, 1);
+      evento(`folga-${isoDe(comeco)}`, comeco, cursor,
+        'Folga ☀️ — Escala Fácil', 'Dia de folga calculado pelo Escala Fácil.');
+    } else {
+      cursor = somarDias(cursor, 1);
+    }
+  }
+  // Bancos de horas marcados no período
+  marcacoes
+    .filter((m) => m.tipo === 'banco_horas' && m.data >= isoDe(inicio) && m.data <= isoDe(fim))
+    .forEach((m) => {
+      const dia = new Date(`${m.data}T12:00:00`);
+      evento(`banco-${m.id}`, dia, somarDias(dia, 1),
+        'Banco de horas ⏱️ — Escala Fácil',
+        (m.titulo || 'Banco de horas').replace(/[\r\n,;]/g, ' '));
+    });
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Escala Facil//Folgas//PT-BR',
+    'CALSCALE:GREGORIAN',
+    'X-WR-CALNAME:Folgas — Escala Fácil',
+    ...eventos,
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const arquivo = new File([ics], 'folgas-escala-facil.ics', { type: 'text/calendar' });
+  try {
+    if (navigator.canShare?.({ files: [arquivo] })) {
+      await navigator.share({ files: [arquivo], title: 'Folgas — Escala Fácil' });
+      return;
+    }
+    throw new Error('sem compartilhamento de arquivo');
+  } catch (erro) {
+    if (erro instanceof DOMException && erro.name === 'AbortError') return;
+    const url = URL.createObjectURL(arquivo);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = arquivo.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+}
+
 interface Marcacao {
   id: string;
   data: string;
   tipo: 'banco_horas' | 'evento';
   titulo: string;
   observacao: string;
+  minutos_banco?: number | null;
+  origem?: string;
 }
 
 let marcacoes: Marcacao[] = [];
@@ -611,17 +910,23 @@ async function carregarMarcacoes(userId: string) {
   marcacoes = [];
   marcacoesIndisponivel = false;
   if (!supabase) return;
-  const { data, error } = await supabase
+  const buscar = (colunas: string) => supabase!
     .from('marcacoes')
-    .select('id, data, tipo, titulo, observacao')
+    .select(colunas)
     .eq('user_id', userId)
     .order('data');
+  let { data, error } = await buscar('id, data, tipo, titulo, observacao, minutos_banco, origem');
+  if (error && /minutos_banco|origem|column/i.test(error.message)) {
+    // Migração do saldo ainda não rodada: lê do jeito antigo.
+    ({ data, error } = await buscar('id, data, tipo, titulo, observacao'));
+  }
   if (error) { marcacoesIndisponivel = true; return; }
-  marcacoes = (data ?? []) as Marcacao[];
+  marcacoes = (data ?? []) as unknown as Marcacao[];
 }
 
 function telaResultado(session: Session, escala: Escala) {
   escalaAtual = escala;
+  atualizarMenu(session, 'escala');
   const modelo = modeloPorId(escala.modelo);
   const info = infoDoDia(escala, hoje());
   const tot = totais(modelo);
@@ -838,6 +1143,11 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
         <label class="folha-tipo"><input type="radio" name="tipo" value="banco_horas" checked /> ⏱️ Banco de horas</label>
         <label class="folha-tipo"><input type="radio" name="tipo" value="evento" /> 📌 Evento</label>
       </div>
+      <label data-campo-horas-banco>Horas do banco <span class="muted">(opcional — vazio = dia inteiro)</span>
+        <input type="text" name="horas_banco" inputmode="decimal" autocomplete="off"
+          placeholder="Ex.: 3h40 para meio período" />
+      </label>
+      <p class="banco-form-previa" data-previa-banco hidden></p>
       <label>Título
         <input type="text" name="titulo" maxlength="80" placeholder="Ex.: folga de banco de horas" />
       </label>
@@ -868,6 +1178,33 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
   const btnCancelar = fundo.querySelector('[data-acao="cancelar-edicao"]') as HTMLButtonElement;
   const campoTitulo = form.elements.namedItem('titulo') as HTMLInputElement;
   const campoObs = form.elements.namedItem('observacao') as HTMLInputElement;
+  const campoHorasBanco = form.elements.namedItem('horas_banco') as HTMLInputElement;
+  const rotuloHorasBanco = fundo.querySelector('[data-campo-horas-banco]') as HTMLLabelElement;
+  const previaBanco = fundo.querySelector('[data-previa-banco]') as HTMLParagraphElement;
+
+  const tipoEscolhido = () =>
+    (form.querySelector('input[name="tipo"]:checked') as HTMLInputElement).value as Marcacao['tipo'];
+  const atualizarPreviaBanco = () => {
+    const ehBanco = tipoEscolhido() === 'banco_horas';
+    rotuloHorasBanco.hidden = !ehBanco;
+    const banco = estadoBanco();
+    if (!ehBanco || banco.disponivel !== true) { previaBanco.hidden = true; return; }
+    const digitado = campoHorasBanco.value.trim();
+    const minutos = digitado ? lerHoras(digitado) : banco.minutosPorDia;
+    if (minutos === null || minutos <= 0) { previaBanco.hidden = true; return; }
+    // Editando um banco que já consumiu: o saldo atual já está sem ele.
+    const jaConsumido = editando?.tipo === 'banco_horas'
+      ? (editando.minutos_banco ?? banco.minutosPorDia) : 0;
+    const fica = banco.saldoMinutos + jaConsumido - minutos;
+    previaBanco.hidden = false;
+    previaBanco.innerHTML = `Consome <strong>${esc(formatarMinutos(minutos))}</strong> do saldo
+      (atual ${esc(formatarMinutos(banco.saldoMinutos))}) · fica <strong>${esc(formatarMinutos(fica))}</strong>${
+      fica < 0 ? ' · <span class="banco-form-negativo">negativo (só aviso, não bloqueia)</span>' : ''}`;
+  };
+  form.querySelectorAll<HTMLInputElement>('input[name="tipo"]').forEach((radio) =>
+    radio.addEventListener('change', atualizarPreviaBanco));
+  campoHorasBanco.addEventListener('input', atualizarPreviaBanco);
+  atualizarPreviaBanco();
 
   const mostrarErro = (msg: string) => { erroEl.textContent = msg; erroEl.hidden = !msg; };
 
@@ -879,7 +1216,9 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
         ? atuais.map((m) => `<div class="marcacao-item">
             <span class="marcacao-icone">${m.tipo === 'banco_horas' ? '⏱️' : '📌'}</span>
             <span class="marcacao-texto"><strong>${esc(m.titulo)}</strong>
-            <small>${m.tipo === 'banco_horas' ? 'Banco de horas' : 'Evento'}${m.observacao ? ` · ${esc(m.observacao)}` : ''}</small></span>
+            <small>${m.tipo === 'banco_horas'
+              ? `Banco de horas · ${m.minutos_banco ? esc(formatarMinutos(m.minutos_banco)) : 'dia inteiro'}${m.origem === 'admin' ? ' · agendado pela gestão' : ''}`
+              : 'Evento'}${m.observacao ? ` · ${esc(m.observacao)}` : ''}</small></span>
             <button type="button" class="link" data-editar="${m.id}">editar</button>
             <button type="button" class="link" data-excluir="${m.id}">excluir</button>
           </div>`).join('')
@@ -891,6 +1230,9 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
         (form.querySelector(`input[name="tipo"][value="${editando.tipo}"]`) as HTMLInputElement).checked = true;
         campoTitulo.value = editando.titulo;
         campoObs.value = editando.observacao;
+        campoHorasBanco.value = editando.minutos_banco
+          ? formatarMinutos(editando.minutos_banco).replace(' ', '') : '';
+        atualizarPreviaBanco();
         btnSalvar.textContent = 'Salvar alterações';
         btnCancelar.hidden = false;
         campoTitulo.focus();
@@ -901,6 +1243,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
         const { error } = await supabase.from('marcacoes').delete().eq('id', b.dataset.excluir as string);
         if (error) return mostrarErro('Não consegui excluir. Tente de novo.');
         marcacoes = marcacoes.filter((m) => m.id !== b.dataset.excluir);
+        void carregarBanco(); // estorno do consumo, se era banco
         desenharLista();
         aoMudar();
       }));
@@ -910,6 +1253,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
   btnCancelar.addEventListener('click', () => {
     editando = null;
     form.reset();
+    atualizarPreviaBanco();
     btnSalvar.textContent = 'Salvar marcação';
     btnCancelar.hidden = true;
     mostrarErro('');
@@ -919,28 +1263,51 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
     e.preventDefault();
     if (!supabase) return;
     if (marcacoesIndisponivel) return mostrarErro('Rode a migração nova no Supabase para ativar as marcações.');
-    const tipo = (form.querySelector('input[name="tipo"]:checked') as HTMLInputElement).value as Marcacao['tipo'];
+    const tipo = tipoEscolhido();
     const titulo = campoTitulo.value.trim() || (tipo === 'banco_horas' ? 'Banco de horas' : 'Evento');
     const observacao = campoObs.value.trim();
+    let minutosBanco: number | null = null;
+    if (tipo === 'banco_horas' && campoHorasBanco.value.trim()) {
+      minutosBanco = lerHoras(campoHorasBanco.value);
+      if (minutosBanco === null || minutosBanco <= 0 || minutosBanco > 1440) {
+        return mostrarErro('Horas do banco inválidas. Use algo como 3h40, ou deixe vazio para o dia inteiro.');
+      }
+    } else if (tipo === 'banco_horas' && editando?.minutos_banco) {
+      // Limpou o campo editando um banco parcial: volta a dia inteiro
+      // (explícito, para o trigger ajustar a diferença).
+      minutosBanco = estadoBanco().minutosPorDia;
+    }
     btnSalvar.disabled = true;
     btnSalvar.textContent = 'Salvando…';
+    const semColunaNova = (msg: string) => /minutos_banco|column/i.test(msg);
     if (editando) {
-      const { error } = await supabase.from('marcacoes')
-        .update({ tipo, titulo, observacao }).eq('id', editando.id);
+      let { error } = await supabase.from('marcacoes')
+        .update({ tipo, titulo, observacao, minutos_banco: minutosBanco }).eq('id', editando.id);
+      if (error && semColunaNova(error.message)) {
+        ({ error } = await supabase.from('marcacoes')
+          .update({ tipo, titulo, observacao }).eq('id', editando.id));
+      }
       btnSalvar.disabled = false;
       if (error) { btnSalvar.textContent = 'Salvar alterações'; return mostrarErro('Não consegui salvar. Tente de novo.'); }
-      Object.assign(editando, { tipo, titulo, observacao });
+      Object.assign(editando, { tipo, titulo, observacao, minutos_banco: minutosBanco });
       btnCancelar.click();
     } else {
-      const { data: nova, error } = await supabase.from('marcacoes')
-        .insert({ user_id: session.user.id, data: iso, tipo, titulo, observacao })
-        .select('id, data, tipo, titulo, observacao').single();
+      let { data: nova, error } = await supabase.from('marcacoes')
+        .insert({ user_id: session.user.id, data: iso, tipo, titulo, observacao, minutos_banco: minutosBanco })
+        .select('id, data, tipo, titulo, observacao, minutos_banco, origem').single();
+      if (error && semColunaNova(error.message)) {
+        ({ data: nova, error } = await supabase.from('marcacoes')
+          .insert({ user_id: session.user.id, data: iso, tipo, titulo, observacao })
+          .select('id, data, tipo, titulo, observacao').single());
+      }
       btnSalvar.disabled = false;
       btnSalvar.textContent = 'Salvar marcação';
       if (error || !nova) return mostrarErro('Não consegui salvar. Se a tabela ainda não existe, rode a migração no Supabase.');
-      marcacoes.push(nova as Marcacao);
+      marcacoes.push(nova as unknown as Marcacao);
       form.reset();
+      atualizarPreviaBanco();
     }
+    void carregarBanco(); // consumo/ajuste do saldo, se era banco
     mostrarErro('');
     desenharLista();
     aoMudar();
@@ -1061,10 +1428,15 @@ async function iniciar() {
     if (!session) {
       souAdmin = false;
       escalaAtual = null;
+      turmaAtual = null;
       pararNotificacoes();
+      pararBanco();
+      definirContextoMenu(null);
       return telaAuth();
     }
     iniciarNotificacoes(session);
+    iniciarBanco(session);
+    await buscarMinhaTurma();
     souAdmin = emailEhAdmin(session.user.email) || (await verificarAdmin(session));
     const escala = await buscarEscala(session.user.id);
     escalaAtual = escala;
@@ -1104,6 +1476,7 @@ async function iniciar() {
 }
 
 iniciarTema();
+iniciarMenu();
 iniciarConviteInstalacao();
 void iniciar();
 

@@ -65,6 +65,11 @@ export function ligarSininho() {
   document.getElementById('sininho')?.addEventListener('click', () => abrirNotificacoes());
 }
 
+/** Não lidas para o contador da sidebar (null = sininho indisponível). */
+export function contadorNotificacoes(): number | null {
+  return disponivel ? naoLidas() : null;
+}
+
 // Atualiza o sino já renderizado (badge + balanço estilo Instagram).
 function atualizarSino(balancar = false) {
   const sino = document.getElementById('sininho') as HTMLButtonElement | null;
@@ -205,7 +210,7 @@ function itemHTML(n: Notificacao): string {
   </article>`;
 }
 
-function abrirNotificacoes() {
+export function abrirNotificacoes() {
   document.querySelector('.notif-fundo')?.remove();
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo notif-fundo';

@@ -8,6 +8,7 @@ import { restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './con
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, formatarMes, proximasFolgas, diasAteFolga, somarDias, isoDe, type Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
+import { formatarMinutos, formatarMinutosComSinal, lerHoras } from './banco';
 
 /** E-mails que enxergam o link "Admin" mesmo antes da migração rodar. */
 const EMAILS_ADMIN = ['eclesia082@gmail.com'];
@@ -47,6 +48,7 @@ interface Colaborador {
   eventos: number;
   turma: string | null;
   eh_admin: boolean;
+  saldo_banco_minutos?: number | null;
 }
 
 interface Resumo {
@@ -354,7 +356,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v18-densidade';
+export const VERSAO_PAINEL = 'painel-v20-sidebar-banco';
 
 
 /**
@@ -730,6 +732,12 @@ async function telaAdminInterna(
       <div id="admins-corpo"><p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando administradores…</p></div>
     </section>
 
+    <section class="secao admin-banco">
+      <p class="kicker">Banco de horas</p>
+      <h2>Saldo dos <em>colaboradores</em></h2>
+      <div id="banco-admin-corpo"><p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando saldos…</p></div>
+    </section>
+
     <section class="secao admin-colaboradores">
       <p class="kicker">Colaboradores</p>
       <div class="cal-topo">
@@ -756,7 +764,7 @@ async function telaAdminInterna(
       <div class="admin-tabela-wrap">
         <table class="admin-tabela">
           <thead><tr>
-            <th>Colaborador</th><th>Turma</th><th>Escala</th><th>Cadastro</th>
+            <th>Colaborador</th><th>Turma</th><th>Saldo banco</th><th>Escala</th><th>Cadastro</th>
             <th>Último acesso</th><th>Marcações</th><th></th>
           </tr></thead>
           <tbody id="admin-corpo"></tbody>
@@ -843,6 +851,7 @@ async function telaAdminInterna(
         <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td><td></td></tr>`).join('');
       return;
     }
@@ -869,6 +878,7 @@ async function telaAdminInterna(
           <span class="colab-texto"><strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : c.eh_admin ? ' <span class="selo">admin</span>' : ''}</strong>
           <small>${esc(c.email)}</small></span></span></td>
         <td>${chipsTurma(c)}</td>
+        <td>${saldoBancoHTML(c)}</td>
         <td>${c.modelo ? esc(nomeModelo(c.modelo)) : '<span class="muted">sem escala</span>'}</td>
         <td>${dataBR(c.criado_em)}</td>
         <td>${dataHoraBR(c.ultimo_acesso)}</td>
@@ -893,6 +903,7 @@ async function telaAdminInterna(
           <div><span>Cadastro</span><strong>${dataBR(c.criado_em)}</strong></div>
           <div><span>Último acesso</span><strong>${dataHoraBR(c.ultimo_acesso)}</strong></div>
           <div><span>Marcações</span><strong>${c.total_marcacoes}</strong></div>
+          <div><span>Saldo de banco</span><strong>${c.saldo_banco_minutos == null ? '—' : esc(formatarMinutos(c.saldo_banco_minutos))}</strong></div>
           <div><span>E-mail</span><strong>${c.email_confirmado ? 'confirmado' : 'não confirmado'}</strong></div>
         </div>
       </article>`).join('');
@@ -1073,6 +1084,11 @@ let coberturaMin: Partial<Record<Turma, number>> = {};
 let bancosMes: BancoAgendado[] = [];
 let mapaMes = (() => { const h = hoje(); return new Date(h.getFullYear(), h.getMonth(), 1); })();
 let mapaFiltro: string = 'TODAS';
+// Saldo de banco (v20): separado da gestão por turmas para a migração
+// do saldo faltando não derrubar mapa/turmas que já funcionam.
+let bancoAdminDisponivel: boolean | null = null;
+let bancoMinutosPorDia = 440;
+let saldosBanco = new Map<string, number>();
 
 async function rpcGestao<T>(nome: string, corpo: unknown): Promise<RespostaPainel<T>> {
   const session = gestaoCtx!.session;
@@ -1115,6 +1131,7 @@ async function carregarGestao() {
     rpcGestao<Array<{ turma: string; minimo: number }>>('admin_cobertura', {}).catch(() => null),
     rpcGestao<BancoAgendado[]>('admin_bancos_agendados', { p_inicio: inicio, p_fim: fim }).catch(() => null),
   ]);
+  void carregarSaldosBanco();
   const erro = rAdmins?.error ?? rCobertura?.error ?? rBancos?.error ?? null;
   if (erro && ehMigracaoFaltando(erro)) {
     gestaoDisponivel = false;
@@ -1129,6 +1146,103 @@ async function carregarGestao() {
   }
   desenharMapa();
   desenharAdmins();
+  desenharBancoAdmin();
+}
+
+interface SaldoBancoAdmin {
+  user_id: string;
+  saldo_minutos: number;
+  movimentacoes: number;
+  ultima_movimentacao: string | null;
+}
+
+async function carregarSaldosBanco() {
+  const [rSaldos, rConfig] = await Promise.all([
+    rpcGestao<SaldoBancoAdmin[]>('admin_banco_saldos', {}).catch(() => null),
+    rpcGestao<{ minutos_por_dia: number }>('banco_configuracao', {}).catch(() => null),
+  ]);
+  const erro = rSaldos?.error ?? rConfig?.error ?? null;
+  if (erro && ehMigracaoFaltando(erro)) {
+    bancoAdminDisponivel = false;
+  } else if (!erro && Array.isArray(rSaldos?.data)) {
+    bancoAdminDisponivel = true;
+    saldosBanco = new Map(rSaldos.data.map((x) => [x.user_id, Number(x.saldo_minutos ?? 0)]));
+    bancoMinutosPorDia = Number(rConfig?.data?.minutos_por_dia ?? 440) || 440;
+    gestaoCtx?.colaboradores().forEach((c) => {
+      c.saldo_banco_minutos = saldosBanco.get(c.user_id) ?? 0;
+    });
+    gestaoCtx?.redesenharLista();
+  }
+  desenharBancoAdmin();
+}
+
+function saldoBancoHTML(c: Colaborador): string {
+  if (bancoAdminDisponivel === false || c.saldo_banco_minutos == null) {
+    return '<span class="muted">—</span>';
+  }
+  const saldo = c.saldo_banco_minutos;
+  return `<span class="saldo-banco-celula${saldo < 0 ? ' negativo' : ''}">${esc(formatarMinutos(saldo))}</span>`;
+}
+
+function avisoMigracaoBanco(): string {
+  return `<div class="gestao-aviso">
+    <strong>Falta um passo no banco.</strong>
+    <span>Para ativar o saldo de banco de horas (sidebar, consumo e
+    estorno automáticos), rode no Supabase (SQL Editor → New query → Run)
+    o arquivo <code>supabase/migrations/20261219080000_saldo_banco_horas.sql</code>
+    do repositório. Ela só adiciona tabelas/funções — não mexe nos dados
+    nem na tela de nenhum colaborador. Depois toque em “Atualizar dados”.</span>
+  </div>`;
+}
+
+function desenharBancoAdmin() {
+  const caixa = document.getElementById('banco-admin-corpo');
+  if (!caixa || !gestaoCtx) return;
+  if (bancoAdminDisponivel === false) { caixa.innerHTML = avisoMigracaoBanco(); return; }
+  if (bancoAdminDisponivel === null) {
+    caixa.innerHTML = '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando saldos…</p>';
+    return;
+  }
+  const colaboradores = gestaoCtx.colaboradores();
+  const comSaldo = colaboradores.filter((c) => (saldosBanco.get(c.user_id) ?? 0) !== 0).length;
+  const negativos = colaboradores.filter((c) => (saldosBanco.get(c.user_id) ?? 0) < 0).length;
+  const total = [...saldosBanco.values()].reduce((soma, v) => soma + v, 0);
+  caixa.innerHTML = `
+    <div class="banco-admin-resumo">
+      <div><span>1 dia de banco vale</span><strong>${esc(formatarMinutos(bancoMinutosPorDia))}</strong></div>
+      <div><span>Colaboradores com saldo</span><strong>${comSaldo} de ${colaboradores.length}</strong></div>
+      <div><span>Saldo total da equipe</span><strong>${esc(formatarMinutos(total))}</strong></div>
+      <div><span>Saldo negativo</span><strong>${negativos}</strong></div>
+    </div>
+    <form class="banco-admin-form" id="banco-admin-form">
+      <label>Horas por dia de banco
+        <input type="text" id="banco-admin-horas-dia" inputmode="decimal"
+          value="${esc(formatarMinutos(bancoMinutosPorDia).replace(' ', ''))}"
+          aria-label="Horas por dia de banco" />
+      </label>
+      <button type="submit" class="btn btn-dark">Salvar</button>
+    </form>
+    <p class="muted admins-nota">Vale para os próximos bancos de dia inteiro;
+    consumo já lançado não muda. Banco parcial (meio período) o colaborador
+    informa as horas ao marcar. Saldo de cada um está na lista abaixo e no
+    detalhe do colaborador, onde você também pode lançar/ajustar.</p>`;
+  document.getElementById('banco-admin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const campo = document.getElementById('banco-admin-horas-dia') as HTMLInputElement;
+    const minutos = lerHoras(campo.value);
+    if (minutos === null || minutos <= 0 || minutos > 1440) {
+      toastGestao('Horas por dia inválidas. Use algo como 7h20.', true);
+      return;
+    }
+    const r = await rpcGestao('admin_definir_banco_config', { p_minutos_por_dia: minutos }).catch(() => null);
+    if (!r || r.error) {
+      toastGestao(r?.error?.message ?? 'Não consegui salvar as horas por dia.', true);
+      return;
+    }
+    bancoMinutosPorDia = minutos;
+    toastGestao(`1 dia de banco agora vale ${formatarMinutos(minutos)}.`);
+    desenharBancoAdmin();
+  });
 }
 
 async function recarregarBancos() {
@@ -1386,7 +1500,12 @@ function folhaBanco(c: Colaborador, iso: string, estado: 'trabalho' | 'banco') {
       <div class="banco-cobertura">
         <div><span>Trabalhando no turno</span><strong>${trabalhando} → ${trabalhando - 1}</strong></div>
         <div><span>Mínimo configurado</span><strong>${minimo > 0 ? minimo : 'sem mínimo'}</strong></div>
+        ${bancoAdminDisponivel ? `
+        <div><span>Saldo de banco dele</span><strong>${esc(formatarMinutos(saldosBanco.get(c.user_id) ?? 0))}</strong></div>
+        <div><span>Depois deste banco</span><strong>${esc(formatarMinutos((saldosBanco.get(c.user_id) ?? 0) - bancoMinutosPorDia))}</strong></div>` : ''}
       </div>
+      ${bancoAdminDisponivel && (saldosBanco.get(c.user_id) ?? 0) - bancoMinutosPorDia < 0
+        ? '<p class="banco-alerta">⚠ O saldo dele fica negativo com esse banco (só aviso, não bloqueia).</p>' : ''}
       ${minimo > 0 && trabalhando - 1 < minimo
         ? '<p class="banco-alerta">⚠ Com esse banco, o turno fica abaixo do mínimo neste dia.</p>'
         : '<p class="muted">A cobertura do turno aguenta esse banco neste dia.</p>'}
@@ -1435,6 +1554,7 @@ function folhaBanco(c: Colaborador, iso: string, estado: 'trabalho' | 'banco') {
     fechar();
     toastGestao(`Banco agendado para ${c.nome} em ${formatarDia(dia)}. Já aparece no calendário dele.`);
     await recarregarBancos();
+    void carregarSaldosBanco();
     desenharMapa();
   });
   fundo.querySelector('[data-banco-remover]')?.addEventListener('click', async (e) => {
@@ -1453,9 +1573,150 @@ function folhaBanco(c: Colaborador, iso: string, estado: 'trabalho' | 'banco') {
     fechar();
     toastGestao(`Banco de ${c.nome} em ${formatarDia(dia)} removido.`);
     await recarregarBancos();
+    void carregarSaldosBanco();
     desenharMapa();
   });
   (fundo.querySelector('.folha-fechar') as HTMLButtonElement | null)?.focus();
+}
+
+interface MovimentacaoAdmin {
+  id: string;
+  tipo: string;
+  minutos: number;
+  descricao: string;
+  data_referencia: string | null;
+  origem: string;
+  criado_por: string | null;
+  criado_em: string;
+}
+
+async function carregarHistoricoDetalhe(fundo: HTMLElement, c: Colaborador) {
+  const caixa = fundo.querySelector('[data-detalhe-historico]');
+  if (!caixa) return;
+  const r = await rpcGestao<MovimentacaoAdmin[]>('admin_banco_movimentacoes', { p_user_id: c.user_id }).catch(() => null);
+  if (!document.body.contains(fundo)) return;
+  if (!r || r.error || !Array.isArray(r.data)) {
+    caixa.innerHTML = '<p class="muted detalhe-gestao-nota">Não consegui carregar o histórico agora.</p>';
+    return;
+  }
+  if (!r.data.length) {
+    caixa.innerHTML = '<p class="muted detalhe-gestao-nota">Nenhuma movimentação ainda. Adicione as horas do sistema da empresa para começar.</p>';
+    return;
+  }
+  let saldoDepois = saldosBanco.get(c.user_id) ?? 0;
+  caixa.innerHTML = r.data.slice(0, 12).map((m) => {
+    const depois = saldoDepois;
+    saldoDepois -= Number(m.minutos ?? 0);
+    return `<div class="detalhe-mov">
+      <span><strong>${esc(m.descricao || m.tipo)}</strong>
+      <small>${dataBR(m.data_referencia ?? m.criado_em)}${m.origem === 'admin' ? ' · pela gestão' : ''}</small></span>
+      <span class="detalhe-mov-valores"><strong>${esc(formatarMinutosComSinal(Number(m.minutos ?? 0)))}</strong>
+      <small>saldo ${esc(formatarMinutos(depois))}</small></span>
+    </div>`;
+  }).join('') + (r.data.length > 12
+    ? `<p class="muted detalhe-gestao-nota">Mostrando 12 de ${r.data.length} movimentações recentes.</p>` : '');
+}
+
+function folhaLancarBancoAdmin(
+  c: Colaborador,
+  modo: 'adicionar' | 'atualizar',
+  aoSalvar: () => void,
+) {
+  const adicionar = modo === 'adicionar';
+  const saldoAtual = saldosBanco.get(c.user_id) ?? 0;
+  const fundo = document.createElement('div');
+  fundo.className = 'folha-fundo banco-form-fundo';
+  fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true"
+      aria-label="${adicionar ? 'Adicionar horas' : 'Atualizar saldo'} de ${esc(c.nome)}">
+    <span class="folha-alca" aria-hidden="true"></span>
+    <button class="folha-fechar" aria-label="Fechar">✕</button>
+    <p class="kicker">Banco de horas · ${esc(c.nome)}</p>
+    <h2 class="folha-titulo" style="text-transform:none">${adicionar ? 'Adicionar horas' : 'Atualizar saldo'}</h2>
+    <p class="muted">${adicionar
+      ? 'Soma ao saldo atual dele, como lançamento da gestão no histórico.'
+      : 'Define o saldo certo dele; a diferença entra como ajuste da gestão. Nada é apagado.'}</p>
+    <p class="banco-form-atual">Saldo atual: <strong>${esc(formatarMinutos(saldoAtual))}</strong>
+      · 1 dia de banco = ${esc(formatarMinutos(bancoMinutosPorDia))}</p>
+    <form class="banco-form" novalidate>
+      <label>${adicionar ? 'Horas para adicionar' : 'Saldo correto'}
+        <input type="text" name="horas" inputmode="decimal" autocomplete="off" placeholder="Ex.: 40h30" />
+      </label>
+      <p class="muted banco-form-dica">Aceita 40, 40h, 40h30, 40:30 ou 40,5${adicionar ? '' : ' · negativo: -3h20'}.</p>
+      <p class="banco-form-previa" data-previa hidden></p>
+      <label>Observação <span class="muted">(opcional)</span>
+        <input type="text" name="observacao" maxlength="120" placeholder="Ex.: conferido no sistema da empresa" />
+      </label>
+      <p class="folha-erro" role="alert" hidden></p>
+      <div class="acoes folha-acoes">
+        <button type="button" class="btn btn-ghost" data-cancelar>Cancelar</button>
+        <button type="submit" class="btn btn-dark" data-salvar>${adicionar ? 'Adicionar ao saldo' : 'Atualizar saldo'}</button>
+      </div>
+    </form>
+  </div>`;
+  document.body.appendChild(fundo);
+  requestAnimationFrame(() => fundo.classList.add('aberta'));
+  const fechar = () => {
+    fundo.classList.remove('aberta');
+    document.removeEventListener('keydown', aoTeclar);
+    window.setTimeout(() => fundo.remove(), 220);
+  };
+  const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', aoTeclar);
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+  fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
+  fundo.querySelector('[data-cancelar]')?.addEventListener('click', fechar);
+  const form = fundo.querySelector('.banco-form') as HTMLFormElement;
+  const campo = form.elements.namedItem('horas') as HTMLInputElement;
+  const campoObs = form.elements.namedItem('observacao') as HTMLInputElement;
+  const previa = fundo.querySelector('[data-previa]') as HTMLParagraphElement;
+  const erroEl = fundo.querySelector('.folha-erro') as HTMLParagraphElement;
+  const btnSalvar = fundo.querySelector('[data-salvar]') as HTMLButtonElement;
+  campo.addEventListener('input', () => {
+    const minutos = lerHoras(campo.value);
+    if (minutos === null || (adicionar && minutos <= 0)) { previa.hidden = true; return; }
+    const novoSaldo = adicionar ? saldoAtual + minutos : minutos;
+    previa.hidden = false;
+    previa.innerHTML = `Novo saldo: <strong>${esc(formatarMinutos(novoSaldo))}</strong>${
+      novoSaldo < 0 ? ' · <span class="banco-form-negativo">negativo (só aviso)</span>' : ''}`;
+  });
+  window.setTimeout(() => campo.focus({ preventScroll: true }), 320);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const minutos = lerHoras(campo.value);
+    if (minutos === null) {
+      erroEl.textContent = 'Não entendi as horas. Use algo como 40h30.';
+      erroEl.hidden = false;
+      return;
+    }
+    if (adicionar && minutos <= 0) {
+      erroEl.textContent = 'Adicione um valor maior que zero.';
+      erroEl.hidden = false;
+      return;
+    }
+    btnSalvar.disabled = true;
+    btnSalvar.textContent = 'Salvando…';
+    const r = await rpcGestao<{ saldo_minutos: number }>('admin_banco_lancar', {
+      p_user_id: c.user_id,
+      p_modo: modo,
+      p_minutos: minutos,
+      p_descricao: campoObs.value.trim() || null,
+    }).catch(() => null);
+    if (!r || r.error) {
+      btnSalvar.disabled = false;
+      btnSalvar.textContent = adicionar ? 'Adicionar ao saldo' : 'Atualizar saldo';
+      erroEl.textContent = r?.error?.message ?? 'Não consegui salvar. Tente de novo.';
+      erroEl.hidden = false;
+      return;
+    }
+    const novoSaldo = Number(r.data?.saldo_minutos ?? saldoAtual);
+    saldosBanco.set(c.user_id, novoSaldo);
+    c.saldo_banco_minutos = novoSaldo;
+    fechar();
+    toastGestao(`Saldo de ${c.nome}: ${formatarMinutos(novoSaldo)}.`);
+    gestaoCtx?.redesenharLista();
+    desenharBancoAdmin();
+    aoSalvar();
+  });
 }
 
 /** Liga os cliques das seções de gestão (delegação nos contêineres fixos). */
@@ -1588,6 +1849,24 @@ function abrirDetalheInterno(c: Colaborador, emailAdmin?: string) {
       </div>
       <p class="muted detalhe-gestao-nota">O banco agendado aparece no calendário
       do colaborador como “Banco de horas (agendado pela gestão)”.</p>
+      <div class="detalhe-banco-saldo">
+        <div class="detalhe-gestao-linha">
+          <span>Saldo de banco de horas</span>
+          <strong class="detalhe-saldo-numero${(saldosBanco.get(c.user_id) ?? 0) < 0 ? ' negativo' : ''}"
+            data-detalhe-saldo>${bancoAdminDisponivel ? esc(formatarMinutos(saldosBanco.get(c.user_id) ?? 0)) : '—'}</strong>
+        </div>
+        ${bancoAdminDisponivel === false
+          ? '<p class="muted detalhe-gestao-nota">Saldo ainda não ativo: rode a migração 20261219080000 no Supabase.</p>'
+          : bancoAdminDisponivel === null
+            ? '<p class="muted detalhe-gestao-nota">Carregando saldo…</p>'
+            : `<div class="detalhe-banco-botoes">
+                <button type="button" class="btn btn-ghost detalhe-admin-btn" data-detalhe-banco-form="adicionar">＋ Adicionar horas</button>
+                <button type="button" class="btn btn-ghost detalhe-admin-btn" data-detalhe-banco-form="atualizar">Atualizar saldo</button>
+              </div>
+              <div class="detalhe-banco-historico" data-detalhe-historico>
+                <p class="muted detalhe-gestao-nota">Carregando histórico…</p>
+              </div>`}
+      </div>
     </div>
     <button class="btn btn-dark detalhe-fechar-btn" type="button">Fechar</button>
   </div>`;
@@ -1643,5 +1922,11 @@ function abrirDetalheInterno(c: Colaborador, emailAdmin?: string) {
     fechar();
     folhaBanco(c, iso, 'trabalho');
   });
+  fundo.querySelectorAll<HTMLElement>('[data-detalhe-banco-form]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      folhaLancarBancoAdmin(c, btn.dataset.detalheBancoForm === 'atualizar' ? 'atualizar' : 'adicionar',
+        () => { fechar(); abrirDetalhe(c, emailAdmin); });
+    }));
+  if (bancoAdminDisponivel) void carregarHistoricoDetalhe(fundo, c);
   (fundo.querySelector('.folha-fechar') as HTMLButtonElement | null)?.focus();
 }

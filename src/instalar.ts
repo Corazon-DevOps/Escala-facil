@@ -49,6 +49,11 @@ export function estaStandalone(): boolean {
   return false;
 }
 
+/** Para a sidebar esconder "Instalar app" quando já é aplicativo. */
+export function podeInstalarApp(): boolean {
+  return !jaInstalado();
+}
+
 function jaInstalado(): boolean {
   if (estaStandalone()) return true;
   return armazenamento()?.getItem(CHAVE_INSTALADO) === '1';
