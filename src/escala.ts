@@ -17,7 +17,7 @@ export interface Modelo {
 export const MODELOS: Modelo[] = [
   {
     id: 'ambev',
-    nome: 'Padrão Ambev',
+    nome: 'Padrão',
     descricao: '6x2 · 6x2 · 6x2 · 5x3 — ciclo de 32 dias',
     destaque: true,
     blocos: [

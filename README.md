@@ -93,7 +93,7 @@ npm run dev
 
 ## Como o cálculo funciona
 
-- **Padrão Ambev:** blocos de 6 trabalho + 2 folga, 6+2, 6+2 e 5+3.
+- **Padrão:** blocos de 6 trabalho + 2 folga, 6+2, 6+2 e 5+3.
   Ciclo total de **32 dias** (23 trabalhados, 9 de folga), repetindo para sempre.
 - A pessoa informa em qual **etapa** está (1ª, 2ª ou 3ª semana 6x2, ou a
   semana 5x3) e o **dia em que essa etapa começou** (primeiro dia de trabalho
