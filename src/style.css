@@ -1305,6 +1305,11 @@ body.menu-aberto .hamburguer span:nth-child(3){transform:translateY(-7.2px) rota
   display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
   scrollbar-width:none;padding:22px 18px 16px}
 .sidebar::-webkit-scrollbar{display:none}
+/* blocos NUNCA encolhem: sem isto o flex espreme o cartão do saldo
+   (overflow:hidden zera a altura mínima dele) até virar uma pílula
+   só com o título quando o menu é mais alto que a tela — quem rola
+   é a sidebar inteira, não o conteúdo de cada bloco */
+.sidebar>*{flex:none}
 .menu-lateral.aberto .sidebar{transform:none;opacity:1}
 .sidebar-topo{display:flex;align-items:center;gap:8px}
 .sidebar-cabeca{flex:1;min-width:0;display:flex;align-items:center;gap:12px;
