@@ -804,3 +804,131 @@ th.mapa-nome .colab-avatar{float:left;margin-right:10px}
   .sino-badge.pop,
   .notif-curtir.pop svg{animation:none}
 }
+
+/* ---- v17: painel admin responsivo + tema sofisticado ----
+   Tudo escopado em .admin (e folha do colaborador): zero mudança
+   para o usuário final fora do painel.
+   Larguras conferidas por cálculo: 1920/1440/1280 sem rolagem no
+   mapa; 1024/768/390 rolagem horizontal elegante c/ nomes fixos. */
+.admin{max-width:1600px;padding:0 clamp(16px,3vw,48px) 28px}
+.admin .secao{padding:clamp(40px,5vw,64px) 0 0}
+.admin h2{font-size:clamp(25px,2.4vw,34px);margin-bottom:14px}
+.admin .sub{max-width:680px}
+.admin .kicker{color:var(--teal)}
+.admin .cartao{border-radius:24px;padding:clamp(22px,2.6vw,34px);
+  box-shadow:0 18px 44px rgba(60,45,25,.08)}
+
+/* hero como painel: degradê areia→mar, sem exagero */
+.admin-hero{margin-top:clamp(18px,3vw,34px);padding:clamp(26px,3.6vw,48px);
+  border:1px solid #e8c491;border-radius:28px;
+  background:linear-gradient(125deg,#fdf3e2 0%,#fbfaf6 52%,#e3f0e9 100%);
+  box-shadow:0 24px 54px rgba(60,45,25,.10)}
+.admin-hero h1{font-size:clamp(34px,3.6vw,54px);margin-top:14px}
+.admin-hero .sub{margin-top:14px}
+.admin-stats{margin-top:30px;gap:1px;background:var(--line);
+  border-radius:20px;box-shadow:0 14px 34px rgba(60,45,25,.08)}
+.admin .stat{background:rgba(255,255,255,.78);border:0!important;
+  padding:22px 24px}
+.admin .stat-num{font-size:clamp(32px,2.6vw,42px)}
+
+/* grade de cartões fluida */
+.admin-grade{gap:24px;margin-top:24px}
+.admin .grafico svg{max-height:340px}
+.donut{width:min(210px,58vw)}
+
+/* mapa: grade que respira no desktop, rola com elegância abaixo */
+.mapa-ferramentas{background:var(--surface);border:1px solid var(--line);
+  border-radius:18px;padding:12px 14px;margin-top:20px;
+  box-shadow:0 12px 30px rgba(60,45,25,.06)}
+.mapa-mes strong{min-width:0}
+.mapa-rolagem{border-radius:22px;box-shadow:0 18px 44px rgba(60,45,25,.09);
+  overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#c9b995 #f4efe4}
+.mapa-rolagem::-webkit-scrollbar{height:10px;width:10px}
+.mapa-rolagem::-webkit-scrollbar-track{background:#f4efe4;border-radius:99px}
+.mapa-rolagem::-webkit-scrollbar-thumb{background:linear-gradient(90deg,#2d8a7a,#c9b995);
+  border-radius:99px;border:2px solid #f4efe4}
+.mapa-tabela{width:100%;table-layout:fixed}
+.mapa-col-nome{width:216px}
+.mapa-dia{min-width:0;padding:9px 0 8px}
+.mapa-nome{min-width:0;max-width:none;padding:8px 14px}
+th.mapa-nome .colab-avatar{float:none;display:inline-grid;vertical-align:middle;margin-right:10px}
+.mapa-nome-texto{display:inline-grid;vertical-align:middle;max-width:calc(100% - 46px)}
+.mapa-celula{min-width:0;padding:3px 1px}
+.mapa-celula.fds{background:rgba(244,239,228,.55)}
+.mapa-celula.hoje{background:#fdf3ec}
+.mapa-celula-btn{width:calc(100% - 3px);max-width:38px;height:42px;border-radius:12px}
+.mapa-celula-btn:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.mapa-grupo td{padding:0}
+.mapa-grupo-linha{position:sticky;left:0;width:fit-content;max-width:min(940px,calc(100vw - 72px));
+  padding:13px 16px;gap:10px 16px}
+.mapa-minimo{margin-left:8px}
+.mapa-cobertura-num{padding:10px 0}
+
+/* colaboradores: tabela fluida no desktop */
+.admin-tabela-wrap{border-radius:22px;box-shadow:0 18px 44px rgba(60,45,25,.08)}
+.admin-tabela{min-width:0}
+.admin-tabela th{background:#fbf8f1;padding:14px 16px}
+.admin-tabela td{padding:13px 16px}
+.admin-tabela td:first-child{white-space:normal;min-width:230px}
+.colab-texto{min-width:0}
+.colab-texto strong,.colab-texto small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}
+.turma-chip{min-width:32px;min-height:34px;padding:5px 8px}
+
+/* admins em duas colunas no desktop */
+@media(min-width:1100px){
+  .admins-lista{grid-template-columns:1fr 1fr}
+  .admins-form{max-width:720px}
+}
+
+/* tablet / notebook estreito: mapa rola, nomes fixos */
+@media(max-width:1279px){
+  .mapa-tabela{min-width:1240px}
+  .mapa-col-nome{width:192px}
+  .admin-tabela{min-width:880px}
+}
+@media(max-width:1024px){
+  .admin-stats{grid-template-columns:1fr 1fr}
+}
+@media(max-width:900px){
+  .admin-grade{grid-template-columns:1fr}
+  .admin .grafico svg{max-height:280px}
+}
+
+/* mobile */
+@media(max-width:760px){
+  .admin{padding:0 16px 24px}
+  .admin-hero{border-radius:22px;padding:24px 20px;margin-top:16px}
+  .admin-hero h1{font-size:clamp(30px,8.6vw,38px)}
+  .admin .stat{padding:17px 18px}
+  .admin .stat-num{font-size:31px}
+  .mapa-tabela{min-width:1194px} /* 140 nomes + 31×34 dias */
+  .mapa-col-nome{width:140px}
+  .mapa-nome{padding:7px 10px}
+  .colab-avatar.mini{width:28px;height:28px;font-size:11px}
+  th.mapa-nome .colab-avatar{margin-right:7px}
+  .mapa-nome-texto{max-width:calc(100% - 38px)}
+  .mapa-nome-texto strong{font-size:12.5px}
+  .mapa-nome-texto small{font-size:11px}
+  .mapa-celula-btn{height:40px}
+  .mapa-ferramentas{flex-direction:column;align-items:stretch;gap:12px}
+  .mapa-mes{justify-content:space-between}
+  .mapa-mes strong{font-size:17px}
+  .mapa-filtros{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .mapa-filtros::-webkit-scrollbar{display:none}
+  .mapa-filtro{flex:none}
+  .mapa-grupo-linha{max-width:calc(100vw - 32px)}
+  .admins-form{flex-direction:column}
+  .admins-form .btn{width:100%}
+  .admins-linha{padding:12px 14px}
+  .monet-linha{gap:10px}
+  .donut-wrap{gap:18px}
+}
+@media(max-width:420px){
+  .admin .stat{padding:15px 14px}
+  .stat-rotulo{font-size:12.5px}
+  .kpi-detalhe{font-size:11.5px}
+  .admin .cartao{padding:20px 18px;border-radius:20px}
+  .mapa-nav{padding:8px 11px}
+}

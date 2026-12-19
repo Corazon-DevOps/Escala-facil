@@ -354,7 +354,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v16-gestao-turmas';
+export const VERSAO_PAINEL = 'painel-v17-responsivo';
 
 
 /**
@@ -1205,7 +1205,7 @@ function desenharMapaInterno(caixa: HTMLElement) {
           : estado === 'banco' ? 'banco de horas agendado pela gestão (toque para remover)'
           : 'sem escala configurada'}`;
         const clicavel = gestaoDisponivel && (estado === 'trabalho' || estado === 'banco');
-        return `<td class="mapa-celula ${estado}${iso === hojeIso ? ' hoje' : ''}">
+        return `<td class="mapa-celula ${estado}${d.getDay() === 0 || d.getDay() === 6 ? ' fds' : ''}${iso === hojeIso ? ' hoje' : ''}">
           <button type="button" class="mapa-celula-btn" ${clicavel ? `data-mapa-celula="${c.user_id}|${iso}|${estado}"` : 'disabled'}
             title="${esc(rotulo)}" aria-label="${esc(rotulo)}">${
             estado === 'folga' ? '☀' : estado === 'banco' ? '⏱' : estado === 'trabalho' ? '·' : '—'}</button></td>`;
@@ -1251,6 +1251,7 @@ function desenharMapaInterno(caixa: HTMLElement) {
       toque num dia de trabalho para agendar banco de horas.</p>
     <div class="mapa-rolagem">
       <table class="mapa-tabela">
+        <colgroup><col class="mapa-col-nome" />${dias.map(() => '<col class="mapa-col-dia" />').join('')}</colgroup>
         <thead><tr><th class="mapa-nome cabeca" scope="col">Colaborador</th>${cabecalhoDias}</tr></thead>
         <tbody>${corpo}</tbody>
       </table>
