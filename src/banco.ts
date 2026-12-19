@@ -13,7 +13,7 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_BANCO = 'sidebar-v20-banco';
+export const VERSAO_BANCO = 'sidebar-v21-flutuante';
 
 export type TipoMovimentacao = 'lancamento' | 'consumo' | 'ajuste' | 'estorno';
 
@@ -70,6 +70,7 @@ export function formatarMinutos(minutos: number): string {
   const abs = Math.abs(Math.round(minutos));
   const h = Math.floor(abs / 60);
   const m = abs % 60;
+  if (abs === 0) return '0h'; // nunca "0min"
   if (h === 0) return `${sinal}${m}min`;
   return m === 0 ? `${sinal}${h}h` : `${sinal}${h}h ${String(m).padStart(2, '0')}min`;
 }

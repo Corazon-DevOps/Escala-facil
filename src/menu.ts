@@ -1,9 +1,10 @@
-// Menu hambúrguer + sidebar profissional do Escala Fácil (v20).
+// Menu hambúrguer + sidebar profissional do Escala Fácil (v21).
 //
 // Hambúrguer no topo esquerdo (antes da marca); o Sair migrou para o
 // rodapé da sidebar e o topo direito fica só com tema + sininho
-// (+ Admin). A sidebar desliza da esquerda com backdrop, itens em
-// cascata, cartão do saldo de banco em destaque e fecha tocando fora,
+// (+ Admin). A sidebar é FLUTUANTE (margem de 12px, cantos de 30px,
+// sombra suave, app desfocado atrás), menu leve, cartão do saldo em
+// destaque com contador animado e pílula +/−, e fecha tocando fora,
 // no ✕, arrastando para a esquerda ou com Esc. Claro e escuro seguem
 // o tema do app (variáveis em style.css).
 //
@@ -48,6 +49,11 @@ export interface ContextoMenu {
 let ctx: ContextoMenu | null = null;
 let aberto = false;
 let ligado = false;
+// Contador do saldo: valor pintado por último e se a próxima pintura
+// conta do zero (abertura da sidebar) ou do valor anterior (mudança).
+let saldoMostrado: number | null = null;
+let contarDoZero = true;
+let animacaoSaldo = 0;
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -92,6 +98,24 @@ function rotuloTurma(turma: string | null): string {
   return turma === 'ADM' ? 'Adm' : `Turma ${turma}`;
 }
 
+/** Detalhe do cartão conforme o saldo (mesma regra da prévia v2). */
+function detalheSaldo(saldo: number, porDia: number): string {
+  if (Math.round(saldo) === 0) {
+    return 'Sem saldo ainda · adicione as horas do sistema da empresa';
+  }
+  const dias = porDia > 0 ? Math.abs(saldo) / porDia : 0;
+  const diasTxt = dias.toFixed(1).replace('.', ',').replace(',0', '');
+  return saldo < 0
+    ? `Saldo negativo · equivale a ${diasTxt} dia(s) a repor`
+    : `Equivale a ${diasTxt} dia(s) de banco · 1 dia = ${formatarMinutos(porDia)}`;
+}
+
+/** Barra do cartão: cheia por volta de 4,5 dias de banco. */
+function pctBarraSaldo(saldo: number, porDia: number): number {
+  const dias = porDia > 0 ? Math.abs(saldo) / porDia : 0;
+  return Math.min(100, dias * 22);
+}
+
 function cartaoSaldoHTML(): string {
   const banco = estadoBanco();
   if (banco.disponivel === false) {
@@ -105,32 +129,34 @@ function cartaoSaldoHTML(): string {
   if (banco.disponivel === null) {
     return `<section class="sidebar-saldo" aria-label="Saldo de banco de horas" aria-busy="true">
       <p class="sidebar-saldo-rotulo">Saldo de banco de horas</p>
-      <p class="sidebar-saldo-numero carregando">…</p>
+      <p class="sidebar-saldo-numero-linha"><span class="sidebar-saldo-numero carregando">…</span></p>
       <div class="sidebar-saldo-barra"><span style="width:18%"></span></div>
       <p class="sidebar-saldo-detalhe">Carregando seu saldo…</p>
     </section>`;
   }
   const saldo = banco.saldoMinutos;
   const porDia = banco.minutosPorDia;
-  const dias = porDia > 0 ? saldo / porDia : 0;
-  const diasTexto = saldo <= 0
-    ? saldo === 0
-      ? 'Adicione as horas que você tem no sistema da empresa.'
-      : 'Saldo negativo — o app só avisa, quem manda é a empresa.'
-    : `Rende ${dias >= 10 ? Math.floor(dias) : dias.toFixed(1).replace('.', ',')} ${dias < 2 ? 'dia' : 'dias'} de banco · 1 dia = ${formatarMinutos(porDia)}`;
-  // Barra cheia em 80h (teto visual); negativo fica vazia e âmbar.
-  const pct = Math.max(0, Math.min(100, (saldo / (80 * 60)) * 100));
-  return `<section class="sidebar-saldo${saldo < 0 ? ' negativo' : ''}" aria-label="Saldo de banco de horas">
+  // O número nasce no valor de onde a contagem parte (0 na abertura,
+  // saldo anterior numa mudança) e o contador anima até o saldo real.
+  const inicio = contarDoZero ? 0 : (saldoMostrado ?? saldo);
+  return `<section class="sidebar-saldo${inicio < 0 ? ' negativo' : ''}"
+      aria-label="Saldo de banco de horas" data-saldo-cartao data-saldo-minutos="${saldo}">
     <button type="button" class="sidebar-saldo-topo" data-menu-acao="banco"
       aria-label="Abrir banco de horas e ver o histórico">
       <span class="sidebar-saldo-rotulo">Saldo de banco de horas</span>
-      <span class="sidebar-saldo-numero">${esc(formatarMinutos(saldo))}</span>
-      <span class="sidebar-saldo-barra" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
-      <span class="sidebar-saldo-detalhe">${esc(diasTexto)}</span>
+      <span class="sidebar-saldo-numero-linha">
+        <span class="sidebar-saldo-numero" data-saldo-numero>${esc(formatarMinutos(inicio))}</span>
+        <span class="sidebar-saldo-delta" data-saldo-delta aria-hidden="true"></span>
+      </span>
+      <span class="sidebar-saldo-barra" aria-hidden="true"><span data-saldo-barra
+        style="width:${pctBarraSaldo(inicio, porDia).toFixed(1)}%"></span></span>
+      <span class="sidebar-saldo-detalhe" data-saldo-detalhe>${esc(detalheSaldo(inicio, porDia))}</span>
     </button>
     <div class="sidebar-saldo-botoes">
-      <button type="button" class="sidebar-saldo-btn principal" data-banco-form="adicionar">＋ Adicionar horas</button>
-      <button type="button" class="sidebar-saldo-btn" data-banco-form="atualizar">Atualizar saldo</button>
+      <button type="button" class="sidebar-saldo-btn principal" data-banco-form="adicionar"
+        aria-label="Adicionar horas ao saldo">＋ Adicionar</button>
+      <button type="button" class="sidebar-saldo-btn" data-banco-form="atualizar"
+        aria-label="Atualizar saldo de banco de horas">↻ Atualizar</button>
     </div>
   </section>`;
 }
@@ -164,7 +190,6 @@ function sidebarHTML(): string {
         <span class="sidebar-id">
           <strong>${esc(ctx.nome || 'Colaborador')}</strong>
           <small>${esc(subtitulo)}</small>
-          <small class="sidebar-email">${esc(ctx.email)}</small>
         </span>
         <span class="sidebar-item-seta" aria-hidden="true">›</span>
       </button>
@@ -173,14 +198,15 @@ function sidebarHTML(): string {
 
     ${cartaoSaldoHTML()}
 
+    <p class="sidebar-secao">Menu</p>
     <nav class="sidebar-nav" aria-label="Opções do aplicativo">
       ${itemHTML('escala', ICONES.escala, 'Minha escala', 'Calendário, folgas e marcações')}
       ${itemHTML('perfil', ICONES.perfil, 'Perfil', 'Nome, turma, escala e senha')}
-      ${itemHTML('banco', ICONES.banco, 'Banco de horas', 'Saldo e histórico de movimentações')}
+      ${itemHTML('banco', ICONES.banco, 'Banco de horas', 'Saldo e histórico')}
       ${naoLidas === null ? '' : itemHTML('notificacoes', ICONES.sino, 'Notificações',
         naoLidas ? `${naoLidas} não lida${naoLidas > 1 ? 's' : ''}` : 'Banco agendado pela gestão',
         naoLidas ? `data-contador="${naoLidas > 9 ? '9+' : naoLidas}"` : '')}
-      ${ctx.temEscala ? itemHTML('exportar', ICONES.exportar, 'Exportar folgas', 'Próximos 6 meses para o calendário do celular') : ''}
+      ${ctx.temEscala ? itemHTML('exportar', ICONES.exportar, 'Exportar folgas', 'Para o calendário do celular') : ''}
       <div class="sidebar-item sidebar-tema">
         <span class="sidebar-item-icone" aria-hidden="true">${ICONES.tema}</span>
         <span class="sidebar-item-texto"><strong>Tema</strong>
@@ -201,10 +227,11 @@ function sidebarHTML(): string {
     </nav>
 
     <footer class="sidebar-rodape">
+      <div class="sidebar-divisor" aria-hidden="true"></div>
       <button type="button" class="sidebar-sair" data-menu-acao="sair">
         <span class="sidebar-item-icone" aria-hidden="true">${ICONES.sair}</span> Sair
       </button>
-      <p>Projeto elaborado por Geovane Santos ☕<br /><small>Escala Fácil · sua folga, planejada</small></p>
+      <p>Projeto elaborado por Geovane Santos ☕</p>
     </footer>
   </aside>`;
 }
@@ -222,15 +249,84 @@ function elementoMenu(): HTMLElement {
   return el;
 }
 
+/** Fonte por faixa de tamanho + ajuste fino medido: nunca estoura. */
+function ajustarNumeroSaldo(numero: HTMLElement) {
+  const n = numero.textContent?.length ?? 0;
+  numero.dataset.tamanho = n <= 4 ? 'curto' : n <= 8 ? 'medio' : n <= 10 ? 'longo' : 'xl';
+  numero.style.fontSize = '';
+  let tamanho = parseFloat(getComputedStyle(numero).fontSize);
+  while (numero.scrollWidth > numero.clientWidth && tamanho > 24) {
+    tamanho -= 1;
+    numero.style.fontSize = `${tamanho}px`;
+  }
+}
+
+/**
+ * Contador animado do saldo (prévia v2): ao abrir conta de 0 ao saldo;
+ * numa mudança conta do saldo anterior ao novo, com a pílula +/−
+ * subindo no canto do cartão. Barra, detalhe e cor acompanham.
+ */
+function animarSaldo(el: HTMLElement) {
+  const cartao = el.querySelector<HTMLElement>('[data-saldo-cartao]');
+  const numero = el.querySelector<HTMLElement>('[data-saldo-numero]');
+  if (!cartao || !numero) return;
+  const alvo = Number(cartao.dataset.saldoMinutos ?? 0);
+  const porDia = estadoBanco().minutosPorDia;
+  const barra = cartao.querySelector<HTMLElement>('[data-saldo-barra]');
+  const detalhe = cartao.querySelector<HTMLElement>('[data-saldo-detalhe]');
+  const pilula = cartao.querySelector<HTMLElement>('[data-saldo-delta]');
+  const de = contarDoZero ? 0 : (saldoMostrado ?? alvo);
+  const delta = contarDoZero ? 0 : alvo - (saldoMostrado ?? alvo);
+  contarDoZero = false;
+  saldoMostrado = alvo;
+
+  let ultimoTexto = '';
+  const pintar = (valor: number) => {
+    const texto = formatarMinutos(valor);
+    if (texto !== ultimoTexto) {
+      ultimoTexto = texto;
+      numero.textContent = texto;
+      ajustarNumeroSaldo(numero);
+    }
+    cartao.classList.toggle('negativo', valor < 0);
+    if (barra) barra.style.width = `${pctBarraSaldo(valor, porDia).toFixed(1)}%`;
+    if (detalhe) detalhe.textContent = detalheSaldo(valor, porDia);
+  };
+
+  if (pilula && delta !== 0) {
+    pilula.textContent = formatarMinutosComSinal(delta);
+    pilula.className = `sidebar-saldo-delta ${delta > 0 ? 'mais' : 'menos'}`;
+    void pilula.offsetWidth; // reinicia a animação
+    pilula.classList.add('sobe');
+  }
+
+  cancelAnimationFrame(animacaoSaldo);
+  const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduzir || de === alvo) { pintar(alvo); return; }
+  const inicio = performance.now();
+  const duracao = 950;
+  const passo = (agora: number) => {
+    const t = Math.min(1, (agora - inicio) / duracao);
+    const e = 1 - Math.pow(2, -10 * t); // easeOutExpo: rápido, pousa suave
+    pintar(de + (alvo - de) * e);
+    if (t < 1) animacaoSaldo = requestAnimationFrame(passo);
+    else pintar(alvo);
+  };
+  pintar(de);
+  animacaoSaldo = requestAnimationFrame(passo);
+}
+
 function renderizarSidebar() {
   const el = elementoMenu();
   el.innerHTML = sidebarHTML();
   ligarSidebar(el);
+  animarSaldo(el);
 }
 
 export function abrirMenu() {
   if (!ctx || aberto) return;
   aberto = true;
+  contarDoZero = true; // contador parte do zero a cada abertura
   const el = elementoMenu();
   renderizarSidebar();
   el.hidden = false;
@@ -246,6 +342,7 @@ export function abrirMenu() {
 export function fecharMenu() {
   if (!aberto) return;
   aberto = false;
+  cancelAnimationFrame(animacaoSaldo);
   const el = document.getElementById('menu-lateral');
   document.body.classList.remove('menu-aberto', 'sem-rolagem');
   const hamb = document.getElementById('hamburguer');
@@ -342,16 +439,20 @@ export function abrirFormularioBanco(
     <p class="kicker">Banco de horas</p>
     <h2 class="folha-titulo" style="text-transform:none">${adicionar ? 'Adicionar horas' : 'Atualizar saldo'}</h2>
     <p class="muted">${adicionar
-      ? 'Digite as horas que você tem no sistema da empresa. Elas somam ao saldo atual.'
+      ? 'Lance as horas do sistema da empresa. Para descontar, use − Descontar ou digite com sinal, tipo -2h30.'
       : 'Digite o saldo certo que o sistema da empresa mostra agora. A diferença entra no histórico como ajuste — nada é apagado.'}</p>
     <p class="banco-form-atual">Saldo atual no app: <strong>${esc(formatarMinutos(banco.saldoMinutos))}</strong>
       · 1 dia de banco = ${esc(formatarMinutos(banco.minutosPorDia))}</p>
     <form class="banco-form" novalidate>
-      <label>${adicionar ? 'Horas para adicionar' : 'Saldo correto'}
+      ${adicionar ? `<div class="banco-segmento" role="group" aria-label="Somar ou descontar">
+        <button type="button" data-sinal="1" aria-pressed="true">＋ Adicionar</button>
+        <button type="button" class="menos" data-sinal="-1" aria-pressed="false">− Descontar</button>
+      </div>` : ''}
+      <label><span data-rotulo-horas>${adicionar ? 'Horas para adicionar' : 'Saldo correto'}</span>
         <input type="text" name="horas" inputmode="decimal" autocomplete="off"
           placeholder="Ex.: 40h30" aria-describedby="banco-form-dica" />
       </label>
-      <p class="muted banco-form-dica" id="banco-form-dica">Aceita 40, 40h, 40h30, 40:30 ou 40,5${adicionar ? '' : ' · saldo negativo: -3h20'}.</p>
+      <p class="muted banco-form-dica" id="banco-form-dica">Aceita 40, 40h, 40h30, 40:30, 40,5${adicionar ? ' e também -2h30 digitado direto' : ' · saldo negativo: -3h20'}.</p>
       <p class="banco-form-previa" data-previa hidden></p>
       <label>Observação <span class="muted">(opcional)</span>
         <input type="text" name="observacao" maxlength="120" placeholder="Ex.: conferido no sistema da empresa" />
@@ -385,27 +486,62 @@ export function abrirFormularioBanco(
   const btnSalvar = fundo.querySelector('[data-salvar]') as HTMLButtonElement;
 
   const mostrarErro = (msg: string) => { erroEl.textContent = msg; erroEl.hidden = !msg; };
-  campo.addEventListener('input', () => {
+  // Segmento ＋/− (só no adicionar): o sinal vira escolha visual.
+  // Digitar -2h30 direto também funciona e sincroniza o segmento.
+  let sinal = 1;
+  const rotuloHoras = fundo.querySelector('[data-rotulo-horas]');
+  const botoesSinal = [...fundo.querySelectorAll<HTMLButtonElement>('[data-sinal]')];
+  const aplicarSinal = (novo: number) => {
+    sinal = novo;
+    botoesSinal.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.sinal) === sinal)));
+    if (rotuloHoras) rotuloHoras.textContent = sinal < 0 ? 'Horas para descontar' : 'Horas para adicionar';
+    if (adicionar) btnSalvar.textContent = sinal < 0 ? 'Descontar do saldo' : 'Adicionar ao saldo';
+  };
+  botoesSinal.forEach((b) => b.addEventListener('click', () => {
+    aplicarSinal(Number(b.dataset.sinal));
+    atualizarPrevia();
+    campo.focus({ preventScroll: true });
+  }));
+  /** Delta efetivo do adicionar (com sinal) ou null se inválido/zero. */
+  const deltaDigitado = (): number | null => {
     const minutos = lerHoras(campo.value);
-    if (minutos === null || (adicionar && minutos <= 0)) { previa.hidden = true; return; }
-    const novoSaldo = adicionar ? banco.saldoMinutos + minutos : minutos;
+    if (minutos === null || minutos === 0) return null;
+    return minutos < 0 ? minutos : sinal * minutos;
+  };
+  const atualizarPrevia = () => {
+    const minutos = lerHoras(campo.value);
+    if (adicionar && minutos !== null && minutos < 0 && sinal > 0) aplicarSinal(-1);
+    const delta = adicionar ? deltaDigitado() : null;
+    if (adicionar ? delta === null : minutos === null) { previa.hidden = true; return; }
+    const novoSaldo = adicionar ? banco.saldoMinutos + (delta ?? 0) : (minutos ?? 0);
     previa.hidden = false;
     previa.innerHTML = `Novo saldo: <strong>${esc(formatarMinutos(novoSaldo))}</strong>${
       novoSaldo < 0 ? ' · <span class="banco-form-negativo">negativo (só aviso, não bloqueia)</span>' : ''}`;
-  });
+  };
+  campo.addEventListener('input', atualizarPrevia);
   window.setTimeout(() => campo.focus({ preventScroll: true }), 320);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const minutos = lerHoras(campo.value);
     if (minutos === null) return mostrarErro('Não entendi as horas. Use algo como 40h30.');
-    if (adicionar && minutos <= 0) return mostrarErro('Adicione um valor maior que zero.');
+    const delta = adicionar ? deltaDigitado() : null;
+    if (adicionar && delta === null) return mostrarErro('Digite um valor diferente de zero.');
     btnSalvar.disabled = true;
     btnSalvar.textContent = 'Salvando…';
-    const erro = await lancarBanco(modo, minutos, campoObs.value);
+    // A RPC "adicionar" só aceita valor positivo; desconto entra pelo
+    // "atualizar" com o saldo alvo (sem migração nova) e vira ajuste
+    // no extrato, com descrição própria se não houver observação.
+    const desconto = adicionar && (delta ?? 0) < 0;
+    const erro = desconto
+      ? await lancarBanco('atualizar', banco.saldoMinutos + (delta ?? 0),
+          campoObs.value.trim() || 'Horas descontadas do saldo')
+      : await lancarBanco(modo, adicionar ? (delta ?? 0) : minutos, campoObs.value);
     if (erro) {
       btnSalvar.disabled = false;
-      btnSalvar.textContent = adicionar ? 'Adicionar ao saldo' : 'Atualizar saldo';
+      btnSalvar.textContent = adicionar
+        ? (sinal < 0 ? 'Descontar do saldo' : 'Adicionar ao saldo')
+        : 'Atualizar saldo';
       return mostrarErro(erro);
     }
     fechar();

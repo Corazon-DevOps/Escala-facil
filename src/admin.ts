@@ -1633,15 +1633,19 @@ function folhaLancarBancoAdmin(
     <p class="kicker">Banco de horas · ${esc(c.nome)}</p>
     <h2 class="folha-titulo" style="text-transform:none">${adicionar ? 'Adicionar horas' : 'Atualizar saldo'}</h2>
     <p class="muted">${adicionar
-      ? 'Soma ao saldo atual dele, como lançamento da gestão no histórico.'
+      ? 'Soma ao saldo atual dele, como lançamento da gestão no histórico. Para descontar, use − Descontar ou digite -2h30.'
       : 'Define o saldo certo dele; a diferença entra como ajuste da gestão. Nada é apagado.'}</p>
     <p class="banco-form-atual">Saldo atual: <strong>${esc(formatarMinutos(saldoAtual))}</strong>
       · 1 dia de banco = ${esc(formatarMinutos(bancoMinutosPorDia))}</p>
     <form class="banco-form" novalidate>
-      <label>${adicionar ? 'Horas para adicionar' : 'Saldo correto'}
+      ${adicionar ? `<div class="banco-segmento" role="group" aria-label="Somar ou descontar">
+        <button type="button" data-sinal="1" aria-pressed="true">＋ Adicionar</button>
+        <button type="button" class="menos" data-sinal="-1" aria-pressed="false">− Descontar</button>
+      </div>` : ''}
+      <label><span data-rotulo-horas>${adicionar ? 'Horas para adicionar' : 'Saldo correto'}</span>
         <input type="text" name="horas" inputmode="decimal" autocomplete="off" placeholder="Ex.: 40h30" />
       </label>
-      <p class="muted banco-form-dica">Aceita 40, 40h, 40h30, 40:30 ou 40,5${adicionar ? '' : ' · negativo: -3h20'}.</p>
+      <p class="muted banco-form-dica">Aceita 40, 40h, 40h30, 40:30, 40,5${adicionar ? ' e também -2h30 digitado direto' : ' · negativo: -3h20'}.</p>
       <p class="banco-form-previa" data-previa hidden></p>
       <label>Observação <span class="muted">(opcional)</span>
         <input type="text" name="observacao" maxlength="120" placeholder="Ex.: conferido no sistema da empresa" />
@@ -1671,14 +1675,37 @@ function folhaLancarBancoAdmin(
   const previa = fundo.querySelector('[data-previa]') as HTMLParagraphElement;
   const erroEl = fundo.querySelector('.folha-erro') as HTMLParagraphElement;
   const btnSalvar = fundo.querySelector('[data-salvar]') as HTMLButtonElement;
-  campo.addEventListener('input', () => {
+  // Segmento ＋/− igual ao do colaborador; -2h30 digitado sincroniza.
+  let sinal = 1;
+  const rotuloHoras = fundo.querySelector('[data-rotulo-horas]');
+  const botoesSinal = [...fundo.querySelectorAll<HTMLButtonElement>('[data-sinal]')];
+  const aplicarSinal = (novo: number) => {
+    sinal = novo;
+    botoesSinal.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.sinal) === sinal)));
+    if (rotuloHoras) rotuloHoras.textContent = sinal < 0 ? 'Horas para descontar' : 'Horas para adicionar';
+    if (adicionar) btnSalvar.textContent = sinal < 0 ? 'Descontar do saldo' : 'Adicionar ao saldo';
+  };
+  const deltaDigitado = (): number | null => {
     const minutos = lerHoras(campo.value);
-    if (minutos === null || (adicionar && minutos <= 0)) { previa.hidden = true; return; }
-    const novoSaldo = adicionar ? saldoAtual + minutos : minutos;
+    if (minutos === null || minutos === 0) return null;
+    return minutos < 0 ? minutos : sinal * minutos;
+  };
+  const atualizarPrevia = () => {
+    const minutos = lerHoras(campo.value);
+    if (adicionar && minutos !== null && minutos < 0 && sinal > 0) aplicarSinal(-1);
+    const delta = adicionar ? deltaDigitado() : null;
+    if (adicionar ? delta === null : minutos === null) { previa.hidden = true; return; }
+    const novoSaldo = adicionar ? saldoAtual + (delta ?? 0) : (minutos ?? 0);
     previa.hidden = false;
     previa.innerHTML = `Novo saldo: <strong>${esc(formatarMinutos(novoSaldo))}</strong>${
       novoSaldo < 0 ? ' · <span class="banco-form-negativo">negativo (só aviso)</span>' : ''}`;
-  });
+  };
+  botoesSinal.forEach((b) => b.addEventListener('click', () => {
+    aplicarSinal(Number(b.dataset.sinal));
+    atualizarPrevia();
+    campo.focus({ preventScroll: true });
+  }));
+  campo.addEventListener('input', atualizarPrevia);
   window.setTimeout(() => campo.focus({ preventScroll: true }), 320);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1688,22 +1715,28 @@ function folhaLancarBancoAdmin(
       erroEl.hidden = false;
       return;
     }
-    if (adicionar && minutos <= 0) {
-      erroEl.textContent = 'Adicione um valor maior que zero.';
+    const delta = adicionar ? deltaDigitado() : null;
+    if (adicionar && delta === null) {
+      erroEl.textContent = 'Digite um valor diferente de zero.';
       erroEl.hidden = false;
       return;
     }
     btnSalvar.disabled = true;
     btnSalvar.textContent = 'Salvando…';
+    // Desconto pelo "atualizar" com saldo alvo: a RPC "adicionar" só
+    // aceita positivo e não queremos migração nova para isso.
+    const desconto = adicionar && (delta ?? 0) < 0;
     const r = await rpcGestao<{ saldo_minutos: number }>('admin_banco_lancar', {
       p_user_id: c.user_id,
-      p_modo: modo,
-      p_minutos: minutos,
-      p_descricao: campoObs.value.trim() || null,
+      p_modo: desconto ? 'atualizar' : modo,
+      p_minutos: desconto ? saldoAtual + (delta ?? 0) : adicionar ? (delta ?? 0) : minutos,
+      p_descricao: campoObs.value.trim() || (desconto ? 'Horas descontadas pela gestão' : null),
     }).catch(() => null);
     if (!r || r.error) {
       btnSalvar.disabled = false;
-      btnSalvar.textContent = adicionar ? 'Adicionar ao saldo' : 'Atualizar saldo';
+      btnSalvar.textContent = adicionar
+        ? (sinal < 0 ? 'Descontar do saldo' : 'Adicionar ao saldo')
+        : 'Atualizar saldo';
       erroEl.textContent = r?.error?.message ?? 'Não consegui salvar. Tente de novo.';
       erroEl.hidden = false;
       return;
