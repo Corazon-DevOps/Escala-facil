@@ -23,7 +23,7 @@ export const config = { maxDuration: 30 };
 
 // Allowlist estrita: RPCs do painel (POST) e tabelas de monetização (GET).
 const PERMITIDOS = [
-  { padrao: /^rpc\/(eh_admin|admin_painel|admin_resumo|admin_colaboradores)$/, metodo: 'POST' },
+  { padrao: /^rpc\/(eh_admin|admin_painel|admin_resumo|admin_colaboradores|admin_listar_admins|admin_definir_admin|admin_definir_turma|admin_definir_cobertura|admin_agendar_banco|admin_remover_banco|admin_bancos_agendados|admin_cobertura)$/, metodo: 'POST' },
   { padrao: /^planos(\?[A-Za-z0-9_=&.,%*()-]+)?$/, metodo: 'GET' },
   { padrao: /^espacos_anuncio(\?[A-Za-z0-9_=&.,%*()-]+)?$/, metodo: 'GET' },
 ];

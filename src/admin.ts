@@ -6,7 +6,7 @@ import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
 import { restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
 
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
-import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, proximasFolgas, diasAteFolga, type Escala } from './escala';
+import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, formatarMes, proximasFolgas, diasAteFolga, somarDias, isoDe, type Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
 /** E-mails que enxergam o link "Admin" mesmo antes da migração rodar. */
@@ -45,6 +45,8 @@ interface Colaborador {
   total_marcacoes: number;
   banco_horas: number;
   eventos: number;
+  turma: string | null;
+  eh_admin: boolean;
 }
 
 interface Resumo {
@@ -158,6 +160,9 @@ function normalizarColaboradores(bruto: unknown): Colaborador[] {
       total_marcacoes: numero(c.total_marcacoes),
       banco_horas: numero(c.banco_horas),
       eventos: numero(c.eventos),
+      turma: ['A', 'B', 'C', 'ADM'].includes(texto(c.turma).toUpperCase())
+        ? texto(c.turma).toUpperCase() : null,
+      eh_admin: c.eh_admin === true,
     };
   });
 }
@@ -169,38 +174,85 @@ function iniciais(nome: string): string {
 // ---------- gráficos SVG próprios, com animação de entrada ----------
 
 function graficoArea(serie: Array<{ rotulo: string; total: number }>): string {
-  const W = 720, H = 240, PAD = { t: 18, r: 14, b: 30, l: 34 };
-  const max = Math.max(1, ...serie.map((p) => p.total));
+  // v16: curva suave + média móvel de 7 dias + pico anotado + hoje pulsante.
+  const W = 760, H = 268, PAD = { t: 30, r: 18, b: 34, l: 38 };
+  const maxBruto = Math.max(1, ...serie.map((p) => p.total));
+  const max = maxBruto + Math.max(1, Math.ceil(maxBruto * 0.18));
   const x = (i: number) => PAD.l + (i / Math.max(1, serie.length - 1)) * (W - PAD.l - PAD.r);
   const y = (v: number) => PAD.t + (1 - v / max) * (H - PAD.t - PAD.b);
   const pontos = serie.map((p, i) => [x(i), y(p.total)] as const);
-  const linha = pontos.map(([px, py], i) => `${i === 0 ? 'M' : 'L'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
-  const area = `${linha} L${x(serie.length - 1).toFixed(1)},${H - PAD.b} L${x(0).toFixed(1)},${H - PAD.b} Z`;
-  const grade = [0, 0.5, 1].map((f) => {
-    const gy = y(max * f);
-    return `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${gy}" y2="${gy}" class="graf-grade"/>
-      <text x="${PAD.l - 8}" y="${gy + 4}" class="graf-eixo" text-anchor="end">${Math.round(max * f)}</text>`;
+  // Catmull-Rom -> Bézier cúbica: curva orgânica sem serrilhado.
+  const suave = (pts: ReadonlyArray<readonly [number, number]>): string => {
+    if (pts.length < 3) return pts.map(([px, py], i) => `${i === 0 ? 'M' : 'L'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  };
+  const linha = suave(pontos);
+  const base = H - PAD.b;
+  const area = `${linha} L${x(serie.length - 1).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`;
+  // média móvel de 7 dias
+  const media = serie.map((_, i) => {
+    const janela = serie.slice(Math.max(0, i - 6), i + 1);
+    return janela.reduce((soma, p) => soma + p.total, 0) / janela.length;
+  });
+  const linhaMedia = suave(media.map((v, i) => [x(i), y(v)] as const));
+  const grade = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+    const gy = y(maxBruto * f);
+    return `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" class="graf-grade"/>
+      <text x="${PAD.l - 9}" y="${(gy + 4).toFixed(1)}" class="graf-eixo" text-anchor="end">${Math.round(maxBruto * f)}</text>`;
   }).join('');
   const rotulos = serie
     .map((p, i) => (i % 5 === 0 || i === serie.length - 1
-      ? `<text x="${x(i)}" y="${H - 8}" class="graf-eixo" text-anchor="middle">${esc(p.rotulo)}</text>`
+      ? `<text x="${x(i).toFixed(1)}" y="${H - 10}" class="graf-eixo" text-anchor="middle">${esc(p.rotulo)}</text>`
       : ''))
     .join('');
+  const iPico = serie.reduce((melhor, p, i) => (p.total > serie[melhor].total ? i : melhor), 0);
+  const iHoje = serie.length - 1;
   const bolinhas = pontos
-    .map(([px, py], i) => `<circle class="graf-ponto" cx="${px}" cy="${py}" r="4"
-      style="animation-delay:${(0.5 + i * 0.03).toFixed(2)}s"
-      data-tip="${esc(serie[i].rotulo)}: ${serie[i].total} ${serie[i].total === 1 ? 'cadastro' : 'cadastros'}"/>`)
+    .map(([px, py], i) => {
+      const destaque = i === iPico || i === iHoje;
+      return `<circle class="graf-ponto${destaque ? ' destaque' : ''}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${destaque ? 5.5 : 3.6}"
+      style="animation-delay:${(0.55 + i * 0.035).toFixed(2)}s"
+      data-tip="${esc(serie[i].rotulo)}: ${serie[i].total} ${serie[i].total === 1 ? 'cadastro' : 'cadastros'}"/>`;
+    })
     .join('');
+  const pulsoHoje = `<circle class="graf-pulso" cx="${x(iHoje).toFixed(1)}" cy="${y(serie[iHoje].total).toFixed(1)}" r="6"/>`;
+  const anotacaoPico = serie[iPico].total > 0 ? `
+    <g class="graf-anotacao" style="animation-delay:1.25s">
+      <rect x="${Math.min(Math.max(x(iPico) - 52, PAD.l), W - PAD.r - 104).toFixed(1)}" y="${Math.max(y(serie[iPico].total) - 34, 4).toFixed(1)}" width="104" height="24" rx="12"/>
+      <text x="${Math.min(Math.max(x(iPico), PAD.l + 52), W - PAD.r - 52).toFixed(1)}" y="${(Math.max(y(serie[iPico].total) - 34, 4) + 16).toFixed(1)}" text-anchor="middle">pico · ${serie[iPico].total} em ${esc(serie[iPico].rotulo)}</text>
+    </g>` : '';
+  const total30 = serie.reduce((soma, p) => soma + p.total, 0);
   return `<div class="grafico" data-grafico>
+    <div class="graf-legenda">
+      <span><i class="graf-amostra linha"></i>cadastros por dia</span>
+      <span><i class="graf-amostra media"></i>média de 7 dias</span>
+      <span class="graf-total">${total30} no período</span>
+    </div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cadastros nos últimos 30 dias">
-      <defs><linearGradient id="grad-area" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#f2a65a" stop-opacity=".55"/>
-        <stop offset="1" stop-color="#f2a65a" stop-opacity=".04"/>
-      </linearGradient></defs>
+      <defs>
+        <linearGradient id="grad-area" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e8871e" stop-opacity=".5"/>
+          <stop offset=".55" stop-color="#f2a65a" stop-opacity=".18"/>
+          <stop offset="1" stop-color="#f2a65a" stop-opacity=".02"/>
+        </linearGradient>
+        <linearGradient id="grad-linha" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#14665a"/>
+          <stop offset=".55" stop-color="#2d8a7a"/>
+          <stop offset="1" stop-color="#e8871e"/>
+        </linearGradient>
+      </defs>
       ${grade}
       <path class="graf-area" d="${area}" fill="url(#grad-area)"/>
-      <path class="graf-linha" d="${linha}" pathLength="100"/>
-      ${bolinhas}${rotulos}
+      <path class="graf-media" d="${linhaMedia}" pathLength="100"/>
+      <path class="graf-linha" d="${linha}" pathLength="100" stroke="url(#grad-linha)"/>
+      ${pulsoHoje}${bolinhas}${anotacaoPico}${rotulos}
     </svg>
     <div class="graf-tip" hidden></div>
   </div>`;
@@ -302,7 +354,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v15-responsivo';
+export const VERSAO_PAINEL = 'painel-v16-gestao-turmas';
 
 
 /**
@@ -663,6 +715,21 @@ async function telaAdminInterna(
       </article>
     </section>
 
+    <section class="secao admin-mapa">
+      <p class="kicker">Gestão de escalados</p>
+      <h2>Mapa de escala <em>por turno</em></h2>
+      <p class="sub">Folgas de todo mundo num lugar só, com a cobertura de cada
+      dia. Dia bom de cobertura é dia de agendar banco de horas — toque na
+      célula e ele aparece no calendário do colaborador.</p>
+      <div id="mapa-corpo"><p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Montando o mapa…</p></div>
+    </section>
+
+    <section class="secao admin-admins">
+      <p class="kicker">Administradores</p>
+      <h2>Quem pode <em>administrar</em></h2>
+      <div id="admins-corpo"><p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando administradores…</p></div>
+    </section>
+
     <section class="secao admin-colaboradores">
       <p class="kicker">Colaboradores</p>
       <div class="cal-topo">
@@ -683,7 +750,7 @@ async function telaAdminInterna(
       <div class="admin-tabela-wrap">
         <table class="admin-tabela">
           <thead><tr>
-            <th>Colaborador</th><th>Escala</th><th>Cadastro</th>
+            <th>Colaborador</th><th>Turma</th><th>Escala</th><th>Cadastro</th>
             <th>Último acesso</th><th>Marcações</th><th></th>
           </tr></thead>
           <tbody id="admin-corpo"></tbody>
@@ -768,6 +835,7 @@ async function telaAdminInterna(
         <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td>
+        <td><span class="skel skel-rotulo"></span></td>
         <td><span class="skel skel-rotulo"></span></td><td></td></tr>`).join('');
       return;
     }
@@ -788,8 +856,9 @@ async function telaAdminInterna(
       <tr data-colaborador="${c.user_id}" tabindex="0" role="button"
           aria-label="Detalhes de ${esc(c.nome)}">
         <td><span class="colab"><span class="colab-avatar">${esc(iniciais(c.nome))}</span>
-          <span class="colab-texto"><strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : ''}</strong>
+          <span class="colab-texto"><strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : c.eh_admin ? ' <span class="selo">admin</span>' : ''}</strong>
           <small>${esc(c.email)}</small></span></span></td>
+        <td>${chipsTurma(c)}</td>
         <td>${c.modelo ? esc(nomeModelo(c.modelo)) : '<span class="muted">sem escala</span>'}</td>
         <td>${dataBR(c.criado_em)}</td>
         <td>${dataHoraBR(c.ultimo_acesso)}</td>
@@ -802,12 +871,15 @@ async function telaAdminInterna(
         <div class="colab-cartao-topo">
           <span class="colab-avatar">${esc(iniciais(c.nome))}</span>
           <span class="colab-cartao-id">
-            <strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : ''}</strong>
+            <strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : c.eh_admin ? ' <span class="selo">admin</span>' : ''}</strong>
             <small title="${esc(c.email)}">${esc(c.email)}</small>
           </span>
           <span class="colab-seta" aria-hidden="true">→</span>
         </div>
-        <span class="colab-selo-modelo ${c.modelo ? '' : 'sem'}">${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</span>
+        <div class="colab-cartao-selos">
+          <span class="colab-selo-modelo ${c.modelo ? '' : 'sem'}">${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</span>
+          ${chipsTurma(c)}
+        </div>
         <div class="colab-cartao-grade">
           <div><span>Cadastro</span><strong>${dataBR(c.criado_em)}</strong></div>
           <div><span>Último acesso</span><strong>${dataHoraBR(c.ultimo_acesso)}</strong></div>
@@ -815,6 +887,14 @@ async function telaAdminInterna(
           <div><span>E-mail</span><strong>${c.email_confirmado ? 'confirmado' : 'não confirmado'}</strong></div>
         </div>
       </article>`).join('');
+    app.querySelectorAll<HTMLElement>('[data-turma-definir]').forEach((chip) => {
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const [userId, turma] = (chip.dataset.turmaDefinir ?? '').split('|');
+        const c = colaboradores.find((x) => x.user_id === userId);
+        if (c) void definirTurma(c, turma || null);
+      });
+    });
     app.querySelectorAll<HTMLElement>('[data-colaborador]').forEach((linha) => {
       const abrir = () => {
         const c = colaboradores.find((x) => x.user_id === linha.dataset.colaborador);
@@ -829,6 +909,17 @@ async function telaAdminInterna(
   busca.addEventListener('input', desenharTabela);
   ordenar.addEventListener('change', desenharTabela);
   desenharTabela();
+
+  // Gestão (v16): mapa/admins carregam em background; se a migração ainda
+  // não rodou, as seções mostram o aviso e o painel segue normal.
+  gestaoCtx = {
+    session,
+    colaboradores: () => colaboradores,
+    redesenharLista: desenharTabela,
+  };
+  ligarGestao(app);
+  desenharMapa();
+  void carregarGestao();
 
   // Colaboradores em background (v10): preenchem a tabela quando
   // chegarem; falha vira aviso na seção, nunca segura o painel.
@@ -865,6 +956,7 @@ async function telaAdminInterna(
           if (total) total.textContent = `(${colaboradores.length})`;
           if (elStatus) elStatus.innerHTML = '';
           desenharTabela();
+          desenharMapa();
           console.info('[admin] colaboradores background:', colaboradores.length, `em ${resp.ms}ms`);
           return;
         }
@@ -937,6 +1029,457 @@ async function telaAdminInterna(
   }
 }
 
+// ---------- gestão por turmas, mapa de cobertura e admins (v16) ----------
+// Tudo aqui é aditivo: lê a escala já calculada de cada colaborador com a
+// mesma infoDoDia() do app dele e grava apenas via RPCs só-admin da
+// migração 20261218060000. Sem a migração, as seções mostram aviso e o
+// resto do painel segue funcionando.
+
+type Turma = 'A' | 'B' | 'C' | 'ADM';
+const TURMAS: Turma[] = ['A', 'B', 'C', 'ADM'];
+const ROTULO_TURMA: Record<string, string> = {
+  A: 'Turno A', B: 'Turno B', C: 'Turno C', ADM: 'Adm', SEM: 'Sem turma',
+};
+
+interface BancoAgendado {
+  id: string;
+  user_id: string;
+  data: string;
+  titulo: string;
+  observacao: string;
+  criado_por: string | null;
+}
+interface AdminInfo { email: string; criado_em: string; eh_voce: boolean }
+
+interface ContextoGestao {
+  session: Session;
+  colaboradores: () => Colaborador[];
+  redesenharLista: () => void;
+}
+let gestaoCtx: ContextoGestao | null = null;
+let gestaoDisponivel: boolean | null = null; // null = ainda não sei
+let adminsLista: AdminInfo[] = [];
+let coberturaMin: Partial<Record<Turma, number>> = {};
+let bancosMes: BancoAgendado[] = [];
+let mapaMes = (() => { const h = hoje(); return new Date(h.getFullYear(), h.getMonth(), 1); })();
+let mapaFiltro: string = 'TODAS';
+
+async function rpcGestao<T>(nome: string, corpo: unknown): Promise<RespostaPainel<T>> {
+  const session = gestaoCtx!.session;
+  return chamarPainel<T>(session, `rpc/${nome}`, corpo, () => 15_000, `admin: ${nome}`, 15_000);
+}
+
+function avisoMigracaoGestao(): string {
+  return `<div class="gestao-aviso">
+    <strong>Falta um passo no banco.</strong>
+    <span>Para liberar turmas, mapa de cobertura, banco agendado e gestão de
+    administradores, rode no Supabase (SQL Editor → New query → Run) o arquivo
+    <code>supabase/migrations/20261218060000_gestao_turmas.sql</code> do
+    repositório. Ela só adiciona tabelas/funções — não mexe nos dados nem na
+    tela de nenhum colaborador. Depois toque em “Atualizar dados”.</span>
+  </div>`;
+}
+
+function toastGestao(texto: string, erro = false) {
+  document.querySelector('.gestao-toast')?.remove();
+  const el = document.createElement('div');
+  el.className = `gestao-toast${erro ? ' erro' : ''}`;
+  el.textContent = texto;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('visivel'));
+  setTimeout(() => { el.classList.remove('visivel'); setTimeout(() => el.remove(), 300); }, 3400);
+}
+
+function faixaDoMes(mes: Date): { inicio: string; fim: string; dias: Date[] } {
+  const dias: Date[] = [];
+  const ultimo = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate();
+  for (let d = 1; d <= ultimo; d++) dias.push(new Date(mes.getFullYear(), mes.getMonth(), d));
+  return { inicio: isoDe(dias[0]), fim: isoDe(dias[dias.length - 1]), dias };
+}
+
+async function carregarGestao() {
+  if (!gestaoCtx) return;
+  const { inicio, fim } = faixaDoMes(mapaMes);
+  const [rAdmins, rCobertura, rBancos] = await Promise.all([
+    rpcGestao<AdminInfo[]>('admin_listar_admins', {}).catch(() => null),
+    rpcGestao<Array<{ turma: string; minimo: number }>>('admin_cobertura', {}).catch(() => null),
+    rpcGestao<BancoAgendado[]>('admin_bancos_agendados', { p_inicio: inicio, p_fim: fim }).catch(() => null),
+  ]);
+  const erro = rAdmins?.error ?? rCobertura?.error ?? rBancos?.error ?? null;
+  if (erro && ehMigracaoFaltando(erro)) {
+    gestaoDisponivel = false;
+  } else if (!erro) {
+    gestaoDisponivel = true;
+    adminsLista = Array.isArray(rAdmins?.data) ? rAdmins.data : [];
+    coberturaMin = {};
+    (rCobertura?.data ?? []).forEach((c) => {
+      if (TURMAS.includes(c.turma as Turma)) coberturaMin[c.turma as Turma] = Number(c.minimo ?? 0);
+    });
+    bancosMes = Array.isArray(rBancos?.data) ? rBancos.data : [];
+  }
+  desenharMapa();
+  desenharAdmins();
+}
+
+async function recarregarBancos() {
+  const { inicio, fim } = faixaDoMes(mapaMes);
+  const r = await rpcGestao<BancoAgendado[]>('admin_bancos_agendados', { p_inicio: inicio, p_fim: fim }).catch(() => null);
+  if (r && !r.error && Array.isArray(r.data)) bancosMes = r.data;
+}
+
+function escalaDe(c: Colaborador): Escala | null {
+  if (!c.modelo || !c.data_inicio) return null;
+  return { nome: c.nome, modelo: c.modelo, etapa: c.etapa ?? 0, dataInicio: c.data_inicio };
+}
+
+/** Estado de um colaborador num dia: trabalho, folga, banco (gestão) ou sem escala. */
+function estadoNoDia(c: Colaborador, dia: Date, bancos: Map<string, BancoAgendado>): 'trabalho' | 'folga' | 'banco' | 'sem' {
+  const esc_ = escalaDe(c);
+  if (!esc_) return 'sem';
+  if (bancos.has(`${c.user_id}|${isoDe(dia)}`)) return 'banco';
+  return infoDoDia(esc_, dia).trabalhando ? 'trabalho' : 'folga';
+}
+
+function desenharMapa() {
+  const caixa = document.getElementById('mapa-corpo');
+  if (!caixa || !gestaoCtx) return;
+  try { desenharMapaInterno(caixa); } catch (e) {
+    console.error('[admin] exceção no mapa:', e);
+    caixa.innerHTML = `<p class="muted">O mapa quebrou ao montar: <small>${esc(e instanceof Error ? `${e.name}: ${e.message}` : String(e))}</small></p>`;
+  }
+}
+
+function desenharMapaInterno(caixa: HTMLElement) {
+  const colaboradores = gestaoCtx!.colaboradores();
+  const { dias } = faixaDoMes(mapaMes);
+  const hojeIso = isoDe(hoje());
+  const bancos = new Map(bancosMes.map((b) => [`${b.user_id}|${String(b.data).slice(0, 10)}`, b]));
+
+  const grupos: Array<{ chave: string; membros: Colaborador[] }> = [];
+  const ordem = mapaFiltro === 'TODAS' ? [...TURMAS, 'SEM'] : [mapaFiltro];
+  for (const chave of ordem) {
+    const membros = colaboradores
+      .filter((c) => (c.turma ?? 'SEM') === chave)
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (membros.length || mapaFiltro !== 'TODAS') grupos.push({ chave, membros });
+  }
+  const semTurma = colaboradores.filter((c) => !c.turma).length;
+  const comEscala = colaboradores.filter((c) => escalaDe(c)).length;
+
+  const cabecalhoDias = dias.map((d) => {
+    const iso = isoDe(d);
+    const fds = d.getDay() === 0 || d.getDay() === 6;
+    return `<th class="mapa-dia${fds ? ' fds' : ''}${iso === hojeIso ? ' hoje' : ''}">
+      <span>${'DSTQQSS'[d.getDay()]}</span><strong>${d.getDate()}</strong></th>`;
+  }).join('');
+
+  let corpo = '';
+  for (const grupo of grupos) {
+    const minimo = grupo.chave !== 'SEM' ? (coberturaMin[grupo.chave as Turma] ?? 0) : 0;
+    const cobertura = dias.map((d) =>
+      grupo.membros.filter((c) => estadoNoDia(c, d, bancos) === 'trabalho').length);
+    const diasCriticos = minimo > 0 ? cobertura.filter((n) => n < minimo).length : 0;
+    corpo += `<tr class="mapa-grupo"><td colspan="${dias.length + 1}">
+      <div class="mapa-grupo-linha">
+        <strong>${ROTULO_TURMA[grupo.chave]}</strong>
+        <span class="muted">${grupo.membros.length} ${grupo.membros.length === 1 ? 'colaborador' : 'colaboradores'}${
+          grupo.chave !== 'SEM' && minimo > 0
+            ? ` · mínimo ${minimo} trabalhando${diasCriticos ? ` · <b class="mapa-alerta">${diasCriticos} ${diasCriticos === 1 ? 'dia' : 'dias'} abaixo do mínimo</b>` : ' · cobertura ok o mês todo'}`
+            : ''}</span>
+        ${grupo.chave !== 'SEM' && gestaoDisponivel ? `
+        <label class="mapa-minimo">mínimo
+          <input type="number" min="0" max="200" inputmode="numeric" value="${minimo || ''}" placeholder="—"
+            data-cobertura="${grupo.chave}" aria-label="Cobertura mínima do ${ROTULO_TURMA[grupo.chave]}" />
+        </label>` : ''}
+      </div></td></tr>`;
+    if (!grupo.membros.length) {
+      corpo += `<tr><td class="mapa-nome muted" colspan="${dias.length + 1}">Ninguém neste turno ainda — defina a turma na lista de colaboradores abaixo.</td></tr>`;
+    }
+    for (const c of grupo.membros) {
+      const celulas = dias.map((d) => {
+        const iso = isoDe(d);
+        const estado = estadoNoDia(c, d, bancos);
+        const rotulo = `${c.nome} · ${formatarDia(d)} · ${
+          estado === 'trabalho' ? 'trabalhando (toque para agendar banco)'
+          : estado === 'folga' ? 'folga'
+          : estado === 'banco' ? 'banco de horas agendado pela gestão (toque para remover)'
+          : 'sem escala configurada'}`;
+        const clicavel = gestaoDisponivel && (estado === 'trabalho' || estado === 'banco');
+        return `<td class="mapa-celula ${estado}${iso === hojeIso ? ' hoje' : ''}">
+          <button type="button" class="mapa-celula-btn" ${clicavel ? `data-mapa-celula="${c.user_id}|${iso}|${estado}"` : 'disabled'}
+            title="${esc(rotulo)}" aria-label="${esc(rotulo)}">${
+            estado === 'folga' ? '☀' : estado === 'banco' ? '⏱' : estado === 'trabalho' ? '·' : '—'}</button></td>`;
+      }).join('');
+      corpo += `<tr>
+        <th class="mapa-nome" scope="row">
+          <span class="colab-avatar mini">${esc(iniciais(c.nome))}</span>
+          <span class="mapa-nome-texto"><strong>${esc(c.nome)}</strong>
+          <small>${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</small></span>
+        </th>${celulas}</tr>`;
+    }
+    if (grupo.membros.length) {
+      corpo += `<tr class="mapa-cobertura">
+        <th class="mapa-nome cobertura" scope="row">Trabalhando</th>
+        ${cobertura.map((n, i) => {
+          const critico = minimo > 0 && n < minimo;
+          const iso = isoDe(dias[i]);
+          return `<td class="mapa-cobertura-num${critico ? ' critico' : ''}${iso === hojeIso ? ' hoje' : ''}"
+            title="${formatarDia(dias[i])}: ${n} trabalhando${minimo > 0 ? ` (mínimo ${minimo})` : ''}">${n}</td>`;
+        }).join('')}
+      </tr>`;
+    }
+  }
+
+  caixa.innerHTML = `
+    ${gestaoDisponivel === false ? avisoMigracaoGestao() : ''}
+    <div class="mapa-ferramentas">
+      <div class="mapa-mes">
+        <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="-1" aria-label="Mês anterior">←</button>
+        <strong>${esc(formatarMes(mapaMes))}</strong>
+        <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="1" aria-label="Próximo mês">→</button>
+        <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="0">Hoje</button>
+      </div>
+      <div class="mapa-filtros" role="tablist" aria-label="Filtrar por turno">
+        ${['TODAS', ...TURMAS, 'SEM'].map((f) => `
+          <button type="button" role="tab" aria-selected="${mapaFiltro === f}"
+            class="mapa-filtro${mapaFiltro === f ? ' ativo' : ''}" data-mapa-filtro="${f}">${
+            f === 'TODAS' ? 'Todas' : ROTULO_TURMA[f]}</button>`).join('')}
+      </div>
+    </div>
+    <p class="muted mapa-resumo">${colaboradores.length} colaboradores · ${comEscala} com escala ·
+      ${semTurma} sem turma definida. ☀ folga · ⏱ banco agendado pela gestão ·
+      toque num dia de trabalho para agendar banco de horas.</p>
+    <div class="mapa-rolagem">
+      <table class="mapa-tabela">
+        <thead><tr><th class="mapa-nome cabeca" scope="col">Colaborador</th>${cabecalhoDias}</tr></thead>
+        <tbody>${corpo}</tbody>
+      </table>
+    </div>`;
+}
+
+function desenharAdmins() {
+  const caixa = document.getElementById('admins-corpo');
+  if (!caixa || !gestaoCtx) return;
+  if (gestaoDisponivel === false) { caixa.innerHTML = avisoMigracaoGestao(); return; }
+  if (gestaoDisponivel === null) {
+    caixa.innerHTML = '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando administradores…</p>';
+    return;
+  }
+  caixa.innerHTML = `
+    <div class="admins-lista">
+      ${adminsLista.map((a) => `
+        <div class="admins-linha">
+          <span class="colab-avatar mini">${esc(iniciais(a.email.split('@')[0].replace(/[._-]/g, ' ')))}</span>
+          <span class="admins-id"><strong>${esc(a.email)}</strong>
+            <small>admin desde ${dataBR(a.criado_em)}${a.eh_voce ? ' · você' : ''}</small></span>
+          ${a.eh_voce ? '<span class="selo">você</span>' : `
+            <button type="button" class="btn btn-ghost admins-remover" data-admin-remover="${esc(a.email)}">Remover</button>`}
+        </div>`).join('') || '<p class="muted">Nenhum administrador listado.</p>'}
+    </div>
+    <form class="admins-form" id="admins-form">
+      <input type="email" id="admins-email" placeholder="e-mail do novo administrador"
+        autocomplete="off" aria-label="E-mail do novo administrador" />
+      <button type="submit" class="btn btn-dark">Tornar admin</button>
+    </form>
+    <p class="muted admins-nota">Quem virar admin enxerga o link “Admin” ao entrar
+    de novo no app e passa a ver este painel inteiro. Para promover um colega
+    já cadastrado, use o e-mail da conta dele — ou o botão no detalhe do
+    colaborador, na lista abaixo.</p>`;
+  document.getElementById('admins-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const campo = document.getElementById('admins-email') as HTMLInputElement;
+    void definirAdmin(campo.value, true).then((ok) => { if (ok) campo.value = ''; });
+  });
+}
+
+async function definirAdmin(email: string, ativo: boolean): Promise<boolean> {
+  const limpo = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpo)) {
+    toastGestao('Digite um e-mail válido.', true);
+    return false;
+  }
+  const r = await rpcGestao('admin_definir_admin', { p_email: limpo, p_ativo: ativo }).catch(() => null);
+  if (!r || r.error) {
+    toastGestao(r?.error?.message ?? 'Não consegui atualizar os administradores.', true);
+    return false;
+  }
+  toastGestao(ativo ? `${limpo} agora é administrador.` : `${limpo} não é mais administrador.`);
+  // reflete na lista de colaboradores (selo) sem recarregar tudo
+  gestaoCtx?.colaboradores().forEach((c) => {
+    if (c.email.toLowerCase() === limpo) c.eh_admin = ativo;
+  });
+  gestaoCtx?.redesenharLista();
+  await carregarGestao();
+  return true;
+}
+
+async function definirTurma(c: Colaborador, turma: string | null) {
+  if (gestaoDisponivel === false) {
+    toastGestao('Rode a migração de gestão no Supabase para definir turmas.', true);
+    return;
+  }
+  const anterior = c.turma;
+  c.turma = turma;
+  gestaoCtx?.redesenharLista();
+  desenharMapa();
+  const r = await rpcGestao('admin_definir_turma', { p_user_id: c.user_id, p_turma: turma }).catch(() => null);
+  if (!r || r.error) {
+    c.turma = anterior;
+    gestaoCtx?.redesenharLista();
+    desenharMapa();
+    toastGestao(r?.error?.message ?? 'Não consegui salvar a turma.', true);
+    return;
+  }
+  toastGestao(turma ? `${c.nome} agora é do ${ROTULO_TURMA[turma]}.` : `${c.nome} ficou sem turma.`);
+}
+
+function chipsTurma(c: Colaborador): string {
+  return `<span class="turma-chips" role="group" aria-label="Turma de ${esc(c.nome)}">
+    ${TURMAS.map((t) => `<button type="button" class="turma-chip${c.turma === t ? ' ativo' : ''}"
+      data-turma-definir="${c.user_id}|${t}" aria-pressed="${c.turma === t}"
+      title="Definir ${esc(c.nome)} como ${ROTULO_TURMA[t]}">${t === 'ADM' ? 'Adm' : t}</button>`).join('')}
+    ${c.turma ? `<button type="button" class="turma-chip limpar" data-turma-definir="${c.user_id}|"
+      title="Tirar ${esc(c.nome)} da turma">✕</button>` : ''}
+  </span>`;
+}
+
+function folhaBanco(c: Colaborador, iso: string, estado: 'trabalho' | 'banco') {
+  document.querySelector('.folha-fundo')?.remove();
+  const dia = somarDias(new Date(`${iso}T12:00:00`), 0);
+  const grupo = gestaoCtx!.colaboradores().filter((x) => (x.turma ?? 'SEM') === (c.turma ?? 'SEM'));
+  const bancos = new Map(bancosMes.map((b) => [`${b.user_id}|${String(b.data).slice(0, 10)}`, b]));
+  const trabalhando = grupo.filter((x) => estadoNoDia(x, dia, bancos) === 'trabalho').length;
+  const minimo = c.turma ? (coberturaMin[c.turma as Turma] ?? 0) : 0;
+  const fundo = document.createElement('div');
+  fundo.className = 'folha-fundo';
+  fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true" aria-label="Banco de horas de ${esc(c.nome)}">
+    <span class="folha-alca" aria-hidden="true"></span>
+    <button class="folha-fechar" aria-label="Fechar">✕</button>
+    <p class="kicker">${c.turma ? ROTULO_TURMA[c.turma] : 'Sem turma'} · ${esc(formatarCompleto(dia))}</p>
+    <h2 class="folha-titulo">${esc(c.nome)}</h2>
+    ${estado === 'trabalho' ? `
+      <p class="muted">Agendar <strong>banco de horas</strong> neste dia? Aparece no
+      calendário ${esc(c.nome.split(' ')[0])} como “Banco de horas (agendado pela gestão)”.</p>
+      <div class="banco-cobertura">
+        <div><span>Trabalhando no turno</span><strong>${trabalhando} → ${trabalhando - 1}</strong></div>
+        <div><span>Mínimo configurado</span><strong>${minimo > 0 ? minimo : 'sem mínimo'}</strong></div>
+      </div>
+      ${minimo > 0 && trabalhando - 1 < minimo
+        ? '<p class="banco-alerta">⚠ Com esse banco, o turno fica abaixo do mínimo neste dia.</p>'
+        : '<p class="muted">A cobertura do turno aguenta esse banco neste dia.</p>'}
+      <label class="banco-obs">Observação (opcional)
+        <input type="text" id="banco-obs" maxlength="120" placeholder="Ex.: compensar horas do feriado" />
+      </label>
+      <div class="acoes">
+        <button class="btn btn-ghost" data-banco-cancelar>Cancelar</button>
+        <button class="btn btn-dark" data-banco-confirmar>Agendar banco</button>
+      </div>` : `
+      <p class="muted">Este dia já tem <strong>banco de horas agendado pela gestão</strong>
+      para ${esc(c.nome)}. Remover devolve o dia à escala normal e some do calendário dele.</p>
+      <div class="acoes">
+        <button class="btn btn-ghost" data-banco-cancelar>Manter</button>
+        <button class="btn btn-dark" data-banco-remover>Remover banco</button>
+      </div>`}
+  </div>`;
+  document.body.appendChild(fundo);
+  document.body.classList.add('sem-rolagem');
+  requestAnimationFrame(() => fundo.classList.add('aberta'));
+  const fechar = () => {
+    fundo.classList.remove('aberta');
+    document.body.classList.remove('sem-rolagem');
+    document.removeEventListener('keydown', aoTeclar);
+    setTimeout(() => fundo.remove(), 220);
+  };
+  const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', aoTeclar);
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+  fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
+  fundo.querySelector('[data-banco-cancelar]')?.addEventListener('click', fechar);
+  fundo.querySelector('[data-banco-confirmar]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = 'Agendando…';
+    const obs = (fundo.querySelector('#banco-obs') as HTMLInputElement | null)?.value ?? '';
+    const r = await rpcGestao<{ id: string; ja_existia: boolean }>('admin_agendar_banco', {
+      p_user_id: c.user_id, p_data: iso, p_titulo: null, p_observacao: obs || null,
+    }).catch(() => null);
+    if (!r || r.error) {
+      btn.disabled = false;
+      btn.textContent = 'Agendar banco';
+      toastGestao(r?.error?.message ?? 'Não consegui agendar o banco.', true);
+      return;
+    }
+    fechar();
+    toastGestao(`Banco agendado para ${c.nome} em ${formatarDia(dia)}. Já aparece no calendário dele.`);
+    await recarregarBancos();
+    desenharMapa();
+  });
+  fundo.querySelector('[data-banco-remover]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const banco = bancos.get(`${c.user_id}|${iso}`);
+    if (!banco) { fechar(); return; }
+    btn.disabled = true;
+    btn.textContent = 'Removendo…';
+    const r = await rpcGestao('admin_remover_banco', { p_marcacao_id: banco.id }).catch(() => null);
+    if (!r || r.error) {
+      btn.disabled = false;
+      btn.textContent = 'Remover banco';
+      toastGestao(r?.error?.message ?? 'Não consegui remover o banco.', true);
+      return;
+    }
+    fechar();
+    toastGestao(`Banco de ${c.nome} em ${formatarDia(dia)} removido.`);
+    await recarregarBancos();
+    desenharMapa();
+  });
+  (fundo.querySelector('.folha-fechar') as HTMLButtonElement | null)?.focus();
+}
+
+/** Liga os cliques das seções de gestão (delegação nos contêineres fixos). */
+function ligarGestao(app: HTMLElement) {
+  app.querySelector('#mapa-corpo')?.addEventListener('click', (e) => {
+    const alvo = e.target as HTMLElement;
+    const nav = alvo.closest<HTMLElement>('[data-mapa-mes]');
+    if (nav) {
+      const passo = Number(nav.dataset.mapaMes ?? 0);
+      if (passo === 0) { const h = hoje(); mapaMes = new Date(h.getFullYear(), h.getMonth(), 1); }
+      else mapaMes = new Date(mapaMes.getFullYear(), mapaMes.getMonth() + passo, 1);
+      void recarregarBancos().then(desenharMapa);
+      desenharMapa();
+      return;
+    }
+    const filtro = alvo.closest<HTMLElement>('[data-mapa-filtro]');
+    if (filtro) { mapaFiltro = filtro.dataset.mapaFiltro ?? 'TODAS'; desenharMapa(); return; }
+    const celula = alvo.closest<HTMLElement>('[data-mapa-celula]');
+    if (celula) {
+      const [userId, iso, estado] = (celula.dataset.mapaCelula ?? '').split('|');
+      const c = gestaoCtx?.colaboradores().find((x) => x.user_id === userId);
+      if (c && (estado === 'trabalho' || estado === 'banco')) folhaBanco(c, iso, estado);
+    }
+  });
+  app.querySelector('#mapa-corpo')?.addEventListener('change', (e) => {
+    const campo = (e.target as HTMLElement).closest<HTMLInputElement>('[data-cobertura]');
+    if (!campo) return;
+    const turma = campo.dataset.cobertura as Turma;
+    const minimo = Math.max(0, Math.min(200, Math.trunc(Number(campo.value) || 0)));
+    coberturaMin[turma] = minimo;
+    desenharMapa();
+    void rpcGestao('admin_definir_cobertura', { p_turma: turma, p_minimo: minimo })
+      .then((r) => {
+        if (r.error) toastGestao(r.error.message, true);
+        else toastGestao(minimo > 0
+          ? `${ROTULO_TURMA[turma]}: mínimo de ${minimo} trabalhando.`
+          : `${ROTULO_TURMA[turma]}: sem mínimo de cobertura.`);
+      })
+      .catch(() => toastGestao('Não consegui salvar o mínimo de cobertura.', true));
+  });
+  app.querySelector('#admins-corpo')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-admin-remover]');
+    if (btn?.dataset.adminRemover) void definirAdmin(btn.dataset.adminRemover, false);
+  });
+}
+
+
 function abrirDetalhe(c: Colaborador, emailAdmin?: string) {
   try { abrirDetalheInterno(c, emailAdmin); } catch (e) {
     console.error('[admin] exceção no detalhe do colaborador:', e);
@@ -1001,6 +1544,28 @@ function abrirDetalheInterno(c: Colaborador, emailAdmin?: string) {
       <div><span>Escala criada</span><strong>${dataHoraBR(c.escala_criada_em)}</strong></div>
       <div><span>Escala atualizada</span><strong>${dataHoraBR(c.escala_atualizada_em)}</strong></div>
     </div>
+    <div class="detalhe-gestao">
+      <p class="kicker">Gestão</p>
+      <div class="detalhe-gestao-linha">
+        <span>Turma / turno</span>${chipsTurma(c)}
+      </div>
+      <div class="detalhe-gestao-linha">
+        <span>Administrador</span>
+        ${ehAdmin ? '<span class="selo">você · admin</span>' : `
+        <button type="button" class="btn btn-ghost detalhe-admin-btn" data-detalhe-admin>
+          ${c.eh_admin ? 'Remover acesso de admin' : 'Tornar administrador'}</button>`}
+      </div>
+      <div class="detalhe-gestao-linha">
+        <span>Agendar banco de horas</span>
+        <span class="detalhe-banco">
+          <input type="date" id="detalhe-banco-data" value="${isoDe(somarDias(hoje(), 1))}"
+            aria-label="Data do banco de horas" />
+          <button type="button" class="btn btn-ghost detalhe-admin-btn" data-detalhe-banco>Agendar</button>
+        </span>
+      </div>
+      <p class="muted detalhe-gestao-nota">O banco agendado aparece no calendário
+      do colaborador como “Banco de horas (agendado pela gestão)”.</p>
+    </div>
     <button class="btn btn-dark detalhe-fechar-btn" type="button">Fechar</button>
   </div>`;
   document.body.appendChild(fundo);
@@ -1017,5 +1582,43 @@ function abrirDetalheInterno(c: Colaborador, emailAdmin?: string) {
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
   fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
   fundo.querySelector('.detalhe-fechar-btn')?.addEventListener('click', fechar);
+  fundo.querySelectorAll<HTMLElement>('[data-turma-definir]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const [, turma] = (chip.dataset.turmaDefinir ?? '').split('|');
+      void definirTurma(c, turma || null).then(() => {
+        const caixa = fundo.querySelector('.detalhe-gestao-linha .turma-chips');
+        if (caixa) caixa.outerHTML = chipsTurma(c);
+        fundo.querySelectorAll<HTMLElement>('[data-turma-definir]').forEach((novo) => {
+          novo.addEventListener('click', () => {
+            const [, t2] = (novo.dataset.turmaDefinir ?? '').split('|');
+            void definirTurma(c, t2 || null);
+            fechar();
+          });
+        });
+      });
+    });
+  });
+  fundo.querySelector('[data-detalhe-admin]')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    btn.disabled = true;
+    void definirAdmin(c.email, !c.eh_admin).then((ok) => {
+      if (ok) fechar();
+      else btn.disabled = false;
+    });
+  });
+  fundo.querySelector('[data-detalhe-banco]')?.addEventListener('click', () => {
+    const campo = fundo.querySelector('#detalhe-banco-data') as HTMLInputElement | null;
+    const iso = campo?.value ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      toastGestao('Escolha a data do banco de horas.', true);
+      return;
+    }
+    if (gestaoDisponivel === false) {
+      toastGestao('Rode a migração de gestão no Supabase para agendar banco.', true);
+      return;
+    }
+    fechar();
+    folhaBanco(c, iso, 'trabalho');
+  });
   (fundo.querySelector('.folha-fechar') as HTMLButtonElement | null)?.focus();
 }
