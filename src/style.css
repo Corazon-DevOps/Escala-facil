@@ -726,15 +726,18 @@ th.mapa-nome .colab-avatar{float:left;margin-right:10px}
 
 /* ---- sininho de notificações ---- */
 /* local padrão: topo, canto direito, antes de Admin/Sair */
-.sininho{position:relative;flex:none;width:40px;height:40px;border-radius:50%;
-  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+/* sem círculo apertando o sino: só o ícone, com área de toque de 44px
+   e um fundo suave ao passar/tocar — mesmo peso visual de Admin/Sair */
+.sininho{position:relative;flex:none;width:44px;height:44px;border-radius:50%;
+  border:0;background:transparent;color:var(--ink);
   display:grid;place-items:center;cursor:pointer;padding:0;
-  transition:border-color .2s,background .2s,transform .15s}
-.sininho:hover{border-color:var(--ink)}
-.sininho:active{transform:scale(.94)}
+  -webkit-tap-highlight-color:transparent;
+  transition:background .2s,transform .15s}
+.sininho:hover{background:rgba(28,26,23,.06)}
+.sininho:active{transform:scale(.92);background:rgba(28,26,23,.09)}
 .sininho:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sininho[hidden]{display:none}
-.sino-icone{width:21px;height:21px;display:block;transform-origin:50% 0}
+.sino-icone{width:23px;height:23px;display:block;transform-origin:50% 12%}
 /* balanço estilo Instagram quando chega notificação nova */
 .sininho.tocando .sino-icone{animation:sino-balanco 1.2s ease-in-out}
 @keyframes sino-balanco{
@@ -746,10 +749,12 @@ th.mapa-nome .colab-avatar{float:left;margin-right:10px}
   70%{transform:rotate(5deg)}
   85%{transform:rotate(-2deg)}
 }
-.sino-badge{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;
-  padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;
-  font-size:11px;font-weight:700;line-height:19px;text-align:center;
-  border:2px solid var(--bg);box-sizing:content-box}
+/* badge pequeno no canto superior direito do sino, sem cobri-lo */
+.sino-badge{position:absolute;top:4px;right:3px;min-width:17px;height:17px;
+  padding:0 4px;border-radius:99px;background:var(--accent);color:#fff;
+  font-size:10.5px;font-weight:700;line-height:1;
+  display:grid;place-items:center;
+  border:2px solid var(--bg);box-sizing:border-box;pointer-events:none}
 .sino-badge[hidden]{display:none}
 .sino-badge.pop{animation:sino-badge-pop .45s cubic-bezier(.22,1.4,.36,1)}
 @keyframes sino-badge-pop{
@@ -788,8 +793,8 @@ th.mapa-nome .colab-avatar{float:left;margin-right:10px}
 .notif-vazia .sino-icone{width:34px;height:34px;color:var(--muted);opacity:.6;margin-bottom:6px}
 
 @media(max-width:560px){
-  .nav-acoes{gap:10px}
-  .sininho{width:38px;height:38px}
+  .nav-acoes{gap:6px}
+  .sininho{width:44px;height:44px;margin-right:-4px}
   .link-admin{padding:6px 6px}
   .notif-item{gap:10px;padding:13px 10px 13px 13px}
   .notif-icone{width:34px;height:34px;font-size:16px}

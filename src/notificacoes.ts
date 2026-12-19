@@ -16,7 +16,7 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-const VERSAO = 'sininho-v1-notificacoes';
+const VERSAO = 'sininho-v2-icone-refinado';
 
 interface Notificacao {
   id: string;
@@ -32,7 +32,9 @@ interface Notificacao {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-const SINO = `<svg class="sino-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 9.5a6 6 0 1 0-12 0c0 5-1.6 6.4-2.4 7.2a.8.8 0 0 0 .6 1.3h15.6a.8.8 0 0 0 .6-1.3C19.6 15.9 18 14.5 18 9.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20a2.2 2.2 0 0 0 4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+// Sino de traço fino e respiro generoso (geometria clássica de sino:
+// cúpula, saia aberta e badalo), no mesmo peso visual de Admin/Sair.
+const SINO = `<svg class="sino-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.5a6 6 0 0 1 12 0c0 6.5 2.7 8.5 2.7 8.5H3.3S6 15 6 8.5"/><path d="M10.3 20.5a1.95 1.95 0 0 0 3.4 0"/></svg>`;
 
 const CORACAO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6.4 16.9 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7-9 10.8Z"/></svg>`;
 
