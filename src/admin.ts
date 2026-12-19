@@ -4,6 +4,7 @@
 // 20261217020000). Aqui a gente só mostra/esconde a porta.
 import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
 import { restPainel, tokenSalvo, ehMigracaoFaltando, type Resposta } from './consultar';
+import { mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
 
 const CONFIG_REST = { baseUrl: supabaseUrl, anonKey: supabaseAnonKey };
 import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, formatarMes, proximasFolgas, diasAteFolga, somarDias, isoDe, type Escala } from './escala';
@@ -459,8 +460,10 @@ async function telaAdminInterna(
     console.info('[admin] diag:', linha);
   };
   const diagResp = <T,>(rotulo: string, resp: RespostaPainel<T>) => {
-    const status = resp.status ?? (resp.error?.timeout ? 'timeout' : 'erro de rede');
-    registrarDiag(`${rotulo} → HTTP ${status} em ${resp.ms}ms${resp.error ? ` (${resp.error.message})` : ''}`);
+    // Diagnóstico para gente, sem jargão: o detalhe técnico fica no console.
+    registrarDiag(resp.error
+      ? (ehErroDeRede(resp.error) ? 'sem conexão por aqui' : 'algo não respondeu como esperado')
+      : 'conexão conferida ✓');
   };
   const diagHtml = () => diagnostico.length
     ? `<p class="muted"><small>Diagnóstico: ${diagnostico.map(esc).join(' · ')}</small></p>` : '';
@@ -485,14 +488,17 @@ async function telaAdminInterna(
     if (encerrado) return;
     console.error('[admin] timer de segurança disparou na etapa:', etapa);
     encerrar();
+    if (!navigator.onLine) {
+      mostrarDesconectado(() => { void telaAdmin(app, session, ctx, true); });
+      return;
+    }
     moldura(`
       <section class="cartao estreito admin-negado">
         <p class="kicker">Área do admin</p>
         <h2>O painel demorou demais</h2>
-        <p class="muted">Passaram 20 segundos na etapa “${esc(etapa)}” sem o banco
-        concluir. Toque em “Tentar de novo”; se repetir, feche e reabra o app
-        para pegar a versão mais nova.</p>
-        ${diagHtml()}
+        <p class="muted">A conexão demorou demais para responder.
+        Toque em “Tentar de novo”; se repetir, confira a internet
+        e feche e reabra o app.</p>
         <p class="muted"><small>${VERSAO_PAINEL}</small></p>
         <div class="acoes">
           <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
@@ -533,7 +539,6 @@ async function telaAdminInterna(
         <p class="kicker">Área do admin</p>
         <h2>${titulo}</h2>
         <p class="muted">${texto}</p>
-        ${diagHtml()}
         <div class="acoes">
           <button class="btn btn-ghost" id="admin-voltar">← Voltar</button>
           <button class="btn btn-dark" id="admin-recarregar">Tentar de novo</button>
@@ -552,7 +557,7 @@ async function telaAdminInterna(
 
   // Porta de verdade: o banco decide. Com tempo limite: se a rede travar,
   // cai no estado de erro com "Tentar de novo" em vez de girar para sempre.
-  marcarEtapa('verificando acesso (eh_admin)');
+  marcarEtapa('verificando seu acesso');
   const respAdmin = await chamarPainel<boolean>(
     session, 'rpc/eh_admin', {}, restante, 'admin: eh_admin',
   );
@@ -567,10 +572,13 @@ async function telaAdminInterna(
   console.info('[admin] eh_admin ->', souAdmin, erroAdmin ? `erro ${erroAdmin.code ?? ''} ${erroAdmin.message}` : 'ok');
   const migracaoFaltando = ehMigracaoFaltando(erroAdmin);
   if (erroAdmin && !migracaoFaltando) {
+    if (ehErroDeRede(erroAdmin) || !navigator.onLine) {
+      encerrar();
+      mostrarDesconectado(() => { void telaAdmin(app, session, ctx, true); });
+      return;
+    }
     telaErro('Não consegui abrir o painel',
-      erroAdmin.timeout
-        ? 'O banco não respondeu em 20 segundos. Pode ser a conexão ou o serviço de login do Supabase lento para acordar. Confira a internet e tente de novo; se persistir, confira se você já rodou <code>20261217020000_admin_e_monetizacao.sql</code> no SQL Editor. Depois toque em “Tentar de novo”.'
-        : `O banco respondeu com um erro: ${esc(erroAdmin.message)}. Tente de novo em instantes.`);
+      'Algo não respondeu como esperado. Tente de novo em instantes.');
     return;
   }
   if (!migracaoFaltando && souAdmin !== true) {
@@ -632,7 +640,7 @@ async function telaAdminInterna(
   // colaboradores e monetização em background. Sem RPC única antes do
   // resumo e sem refresh: cada etapa a menos é um lugar a menos para
   // pendurar (admin_resumo no SQL Editor retorna instantâneo).
-  marcarEtapa('buscando resumo (admin_resumo)');
+  marcarEtapa('buscando os números do painel');
   const resumoResp = await chamarPainel<Resumo>(session, 'rpc/admin_resumo', {}, restante, 'admin: admin_resumo');
   diagResp('admin_resumo', resumoResp);
   if (!vigente()) return;
@@ -655,11 +663,12 @@ async function telaAdminInterna(
     if (ehMigracaoFaltando(erroDados)) {
       telaErro('Falta um passo no banco',
         'As funções do painel ainda não existem no Supabase. Abra <strong>SQL Editor → New query</strong>, cole o arquivo <code>supabase/migrations/20261217020000_admin_e_monetizacao.sql</code> do repositório, clique em <strong>Run</strong> e depois em “Tentar de novo”.');
+    } else if (erroDados && (ehErroDeRede(erroDados) || !navigator.onLine)) {
+      encerrar();
+      mostrarDesconectado(() => { void telaAdmin(app, session, ctx, true); });
     } else {
       telaErro('Não consegui carregar o painel',
-        erroDados?.timeout
-          ? 'O banco não respondeu dentro do prazo de 20 segundos do painel. Pode ser a conexão ou o Supabase lento para responder. Confira a internet e tente de novo.'
-          : esc(erroDados?.message ?? 'Erro inesperado ao buscar os dados.'));
+        'Algo não respondeu como esperado. Tente de novo em instantes.');
     }
     return;
   }
@@ -993,7 +1002,7 @@ async function telaAdminInterna(
         (excecao != null || resp?.error?.timeout === true || (resp?.status ?? 0) >= 500 || !resp);
       if (valeRetry) {
         if (elStatus) {
-          elStatus.innerHTML = `<p class="muted">A lista demorou na primeira tentativa (${esc(detalhe)}). Tentando de novo automaticamente…</p>`;
+          elStatus.innerHTML = `<p class="muted">A lista demorou um pouquinho. Tentando de novo automaticamente…</p>`;
         }
         await new Promise((r) => setTimeout(r, 1_500));
         if (!vigente()) return;
@@ -1003,8 +1012,7 @@ async function telaAdminInterna(
         elStatus.innerHTML = `<p class="muted">${resp?.status === 401
           ? 'Sessão expirada: saia e entre de novo para carregar a lista de colaboradores.'
           : `Não consegui carregar a lista de colaboradores agora.`}
-          Os números acima seguem valendo.<br />
-          <small>Diagnóstico: ${esc(detalhe)} · tentativa ${tentativa} de 2 · ${VERSAO_PAINEL}</small>
+          Os números acima seguem valendo. Confira a conexão e tente de novo.
           <button class="btn btn-ghost" id="admin-colab-retry" type="button">Tentar de novo</button></p>`;
         document.getElementById('admin-colab-retry')
           ?.addEventListener('click', () => { void carregarColaboradores(); });
@@ -1737,7 +1745,7 @@ function folhaLancarBancoAdmin(
       btnSalvar.textContent = adicionar
         ? (sinal < 0 ? 'Descontar do saldo' : 'Adicionar ao saldo')
         : 'Atualizar saldo';
-      erroEl.textContent = r?.error?.message ?? 'Não consegui salvar. Tente de novo.';
+      erroEl.textContent = mensagemAmigavel(r?.error, 'Não consegui salvar. Tente de novo.');
       erroEl.hidden = false;
       return;
     }
@@ -1783,7 +1791,7 @@ function ligarGestao(app: HTMLElement) {
     desenharMapa();
     void rpcGestao('admin_definir_cobertura', { p_turma: turma, p_minimo: minimo })
       .then((r) => {
-        if (r.error) toastGestao(r.error.message, true);
+        if (r.error) toastGestao(mensagemAmigavel(r.error, 'Não consegui salvar o mínimo de cobertura.'), true);
         else toastGestao(minimo > 0
           ? `${ROTULO_TURMA[turma]}: mínimo de ${minimo} trabalhando.`
           : `${ROTULO_TURMA[turma]}: sem mínimo de cobertura.`);

@@ -10,6 +10,7 @@
 // sidebar mostra o aviso de ativação — nenhuma tela quebra.
 
 import { supabase } from './supabase';
+import { mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
@@ -214,9 +215,8 @@ export async function lancarBanco(
       avisar();
       return 'O saldo ainda não está ativo no banco. Rode a migração nova no Supabase.';
     }
-    return error.timeout
-      ? 'O banco demorou para responder. Confira a conexão e tente de novo.'
-      : error.message;
+    if (ehErroDeRede(error)) mostrarDesconectado();
+    return mensagemAmigavel(error, 'Não consegui lançar as horas agora. Tente de novo.');
   }
   if (data) estado.saldoMinutos = Number(data.saldo_minutos ?? estado.saldoMinutos);
   avisar();

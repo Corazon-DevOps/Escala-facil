@@ -27,6 +27,7 @@ import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou } from './notificacoes';
 import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
+import { iniciarOffline, mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
 import {
   hamburguerHTML, iniciarMenu, definirContextoMenu, fecharMenu,
   abrirFormularioBanco, extratoBancoHTML,
@@ -248,13 +249,17 @@ function telaNovaSenha(session: Session, mensagem = '') {
 }
 
 function traduzErro(msg: string): string {
+  if (ehErroDeRede(msg) || !navigator.onLine) {
+    mostrarDesconectado();
+    return 'Você está desconectado. Confira a internet e tente de novo.';
+  }
   const m = msg.toLowerCase();
   if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos. Confira e tente de novo.';
   if (m.includes('already registered')) return 'Esse e-mail já tem conta. Tente entrar.';
   if (m.includes('password')) return 'A senha precisa ter pelo menos 6 caracteres.';
   if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar (olhe a caixa de entrada).';
   if (m.includes('rate limit')) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
-  return `Algo deu errado: ${msg}`;
+  return mensagemAmigavel(msg, 'Algo deu errado. Tente de novo em instantes.');
 }
 
 // ---------- Banco ----------
@@ -281,6 +286,7 @@ async function buscarEscala(userId: string): Promise<Escala | null> {
     8_000,
     'buscarEscala',
   );
+  if (error && ehErroDeRede(error)) mostrarDesconectado();
   if (error || !data) return null;
   const linha = data;
   return { nome: linha.nome, modelo: linha.modelo, etapa: linha.etapa, dataInicio: linha.data_inicio };
@@ -299,7 +305,8 @@ async function salvarEscala(userId: string, escala: Escala): Promise<string | nu
     },
     { onConflict: 'user_id' },
   );
-  return error ? error.message : null;
+  if (error && ehErroDeRede(error)) mostrarDesconectado();
+  return error ? mensagemAmigavel(error, 'Não consegui salvar agora. Tente de novo.') : null;
 }
 
 function nomeDaSessao(session: Session, escala?: Escala | null): string {
@@ -1274,7 +1281,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
       b.addEventListener('click', async () => {
         if (!supabase) return;
         const { error } = await supabase.from('marcacoes').delete().eq('id', b.dataset.excluir as string);
-        if (error) return mostrarErro('Não consegui excluir. Tente de novo.');
+        if (error) { if (ehErroDeRede(error)) mostrarDesconectado(); return mostrarErro(mensagemAmigavel(error, 'Não consegui excluir. Tente de novo.')); }
         marcacoes = marcacoes.filter((m) => m.id !== b.dataset.excluir);
         void carregarBanco(); // estorno do consumo, se era banco
         desenharLista();
@@ -1321,7 +1328,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
           .update({ tipo, titulo, observacao }).eq('id', editando.id));
       }
       btnSalvar.disabled = false;
-      if (error) { btnSalvar.textContent = 'Salvar alterações'; return mostrarErro('Não consegui salvar. Tente de novo.'); }
+      if (error) { btnSalvar.textContent = 'Salvar alterações'; if (ehErroDeRede(error)) mostrarDesconectado(); return mostrarErro(mensagemAmigavel(error, 'Não consegui salvar. Tente de novo.')); }
       Object.assign(editando, { tipo, titulo, observacao, minutos_banco: minutosBanco });
       btnCancelar.click();
     } else {
@@ -1335,7 +1342,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
       }
       btnSalvar.disabled = false;
       btnSalvar.textContent = 'Salvar marcação';
-      if (error || !nova) return mostrarErro('Não consegui salvar. Se a tabela ainda não existe, rode a migração no Supabase.');
+      if (error || !nova) { if (error && ehErroDeRede(error)) mostrarDesconectado(); return mostrarErro(error ? mensagemAmigavel(error, 'Não consegui salvar. Tente de novo.') : 'Não consegui salvar. Tente de novo.'); }
       marcacoes.push(nova as unknown as Marcacao);
       form.reset();
       atualizarPreviaBanco();
@@ -1509,6 +1516,18 @@ async function iniciar() {
 }
 
 iniciarTema();
+iniciarOffline(() => {
+  // Internet voltou: recarrega dados da tela atual sem o usuário tocar.
+  if (sessaoAtual) {
+    void (async () => {
+      await buscarMinhaTurma();
+      void carregarBanco();
+      if (location.hash === '#admin') return abrirAdmin(sessaoAtual!);
+      const escala = await buscarEscala(sessaoAtual!.user.id);
+      if (escala) { escalaAtual = escala; telaResultado(sessaoAtual!, escala); }
+    })();
+  }
+});
 iniciarMenu();
 iniciarConviteInstalacao();
 void iniciar();
