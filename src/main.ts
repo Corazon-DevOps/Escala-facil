@@ -24,6 +24,7 @@ import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes } from './notificacoes';
+import { iniciarTema, toggleTemaHTML } from './tema';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -36,7 +37,7 @@ function cabecalho(extra = ''): string {
   return `
   <header class="nav">
     <a class="brand" href="#"><span class="brand-mark">${SOL}</span> Escala <span>Fácil</span></a>
-    ${extra}
+    ${extra || `<span class="nav-acoes">${toggleTemaHTML()}</span>`}
   </header>`;
 }
 
@@ -562,9 +563,9 @@ const ICONE_PAINEL = `<svg class="nav-icone" viewBox="0 0 24 24" fill="none" ari
 
 function botaoSair(): string {
   const admin = souAdmin
-    ? `<a class="link-admin" href="#admin" id="ir-admin">${ICONE_PAINEL}<span>Admin</span></a><span class="nav-divisor" aria-hidden="true"></span>`
+    ? `<a class="link-admin" href="#admin" id="ir-admin" aria-label="Painel do administrador">${ICONE_PAINEL}<span>Admin</span></a><span class="nav-divisor" aria-hidden="true"></span>`
     : '';
-  return `<span class="nav-acoes">${sininhoHTML()}${admin}<button class="link sair" id="sair">Sair</button></span>`;
+  return `<span class="nav-acoes">${toggleTemaHTML()}${sininhoHTML()}${admin}<button class="link sair" id="sair">Sair</button></span>`;
 }
 
 function ligarSair() {
@@ -667,7 +668,9 @@ function telaResultado(session: Session, escala: Escala) {
         <div class="stat"><span class="stat-num">${info.diaNoTrecho}<small>/${info.totalTrecho}</small></span><span class="stat-rotulo">${info.trabalhando ? 'dia de trabalho' : 'dia de folga'} do bloco</span>
           <div class="barra"><span style="width:${pctTrecho}%"></span></div></div>
         <div class="stat"><span class="stat-num">${tot.trabalho}<small>/${tot.folga}</small></span><span class="stat-rotulo">trabalho / folga por ciclo</span></div>
-        <div class="stat"><span class="stat-num">${formatarDia(folgas[0].inicio)}</span><span class="stat-rotulo">próxima folga${folgas[0].dias > 1 ? ` (${folgas[0].dias} dias)` : ''}</span></div>
+        <div class="stat"><span class="stat-num">${formatarDia(folgas[0].inicio)}</span><span class="stat-rotulo">próxima folga${folgas[0].dias > 1 ? ` (${folgas[0].dias} dias)` : ''} · ${
+          folgas[0].emDias <= 0 ? 'é hoje! 🌴' : folgas[0].emDias === 1 ? 'é amanhã' : `faltam ${folgas[0].emDias} dias`
+        }</span></div>
       </div>
     </section>
 
@@ -709,6 +712,7 @@ function telaResultado(session: Session, escala: Escala) {
       </ul>
       <div class="acoes fim">
         <button class="btn btn-ghost" id="editar">Editar minha escala</button>
+        <button type="button" class="btn btn-ghost" id="compartilhar-folga">Compartilhar minha folga</button>
         <button type="button" class="btn btn-ghost btn-instalar-largo" data-instalar-app>Instalar aplicativo</button>
       </div>
     </section>
@@ -722,6 +726,31 @@ function telaResultado(session: Session, escala: Escala) {
   ligarSair();
   agendarConviteInstalacao();
   document.getElementById('editar')?.addEventListener('click', () => telaWizard(session, escala));
+  document.getElementById('compartilhar-folga')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const quando = folgas[0].emDias <= 0
+      ? 'hoje'
+      : folgas[0].emDias === 1
+        ? 'amanhã'
+        : `em ${folgas[0].emDias} dias (${formatarDia(folgas[0].inicio)})`;
+    const texto = `Minha próxima folga é ${quando} 🌴 Calculado no Escala Fácil:`;
+    const url = 'https://escala-facil-seven.vercel.app/';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Escala Fácil', text: texto, url });
+        return;
+      }
+      throw new Error('sem compartilhamento nativo');
+    } catch (erro) {
+      if (erro instanceof DOMException && erro.name === 'AbortError') return; // usuário cancelou
+      try {
+        await navigator.clipboard.writeText(`${texto} ${url}`);
+        const original = btn.textContent;
+        btn.textContent = 'Copiado! Cola onde quiser ✓';
+        setTimeout(() => { btn.textContent = original; }, 2600);
+      } catch { /* sem clipboard: nada a fazer, sem quebrar a tela */ }
+    }
+  });
 
   // calendário
   let cursor = new Date(hoje().getFullYear(), hoje().getMonth(), 1);
@@ -1074,6 +1103,7 @@ async function iniciar() {
   if (!recuperandoSenha) await tratarSessao(sessaoBoot);
 }
 
+iniciarTema();
 iniciarConviteInstalacao();
 void iniciar();
 

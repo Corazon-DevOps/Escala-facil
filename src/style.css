@@ -1015,3 +1015,238 @@ th.mapa-nome .colab-avatar{margin-right:8px}
   .admin-ferramentas select{flex:1 1 0;width:auto}
   .colab-cartao{padding:14px;gap:10px}
 }
+
+/* ---- v19: modo noturno (pedido dos colaboradores) ----
+   Toggle sol/lua no topo, preferência salva no aparelho e respeito ao
+   tema do sistema na primeira visita (src/tema.ts + script no
+   index.html, sem flash). O tema claro não muda: tudo abaixo é
+   escopado em :root[data-tema="escuro"], menos o próprio toggle.
+   Identidade: verde-mar profundo de noite, superfícies elevadas,
+   areia e laranja como acento — não é só inverter as cores. */
+
+/* toggle sofisticado: trilha céu→noite, bola com sol/lua girando */
+.toggle-tema{position:relative;flex:none;width:62px;height:44px;border:0;
+  background:transparent;cursor:pointer;padding:0;border-radius:999px;
+  -webkit-tap-highlight-color:transparent}
+.toggle-tema:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toggle-trilha{position:absolute;left:2px;right:2px;top:50%;height:30px;
+  transform:translateY(-50%);border-radius:999px;overflow:hidden;
+  background:linear-gradient(120deg,#fbe3c8,#f6c98f 55%,#bfe0d2);
+  border:1px solid #e8c491;
+  box-shadow:inset 0 2px 6px rgba(124,74,18,.22),0 4px 12px rgba(194,78,31,.16);
+  transition:background .45s ease,border-color .45s ease,box-shadow .45s ease}
+.toggle-bola{position:absolute;top:2px;left:2px;width:24px;height:24px;
+  border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 35% 30%,#fff8ec,#fbe3c8 70%);
+  box-shadow:0 3px 8px rgba(124,74,18,.35);
+  transition:transform .5s cubic-bezier(.34,1.35,.4,1),background .45s ease}
+.toggle-icone{position:absolute;width:15px;height:15px;
+  transition:opacity .35s ease,transform .5s cubic-bezier(.34,1.35,.4,1)}
+.toggle-sol{color:#e8871e;opacity:1;transform:rotate(0) scale(1)}
+.toggle-lua{color:#f2c078;opacity:0;transform:rotate(-120deg) scale(.5)}
+.toggle-estrelas i{position:absolute;width:3px;height:3px;border-radius:50%;
+  background:#f2ead9;opacity:0;transition:opacity .5s ease .1s}
+.toggle-estrelas i:nth-child(1){left:9px;top:7px}
+.toggle-estrelas i:nth-child(2){left:16px;top:16px;width:2px;height:2px}
+.toggle-estrelas i:nth-child(3){left:6px;top:20px;width:2px;height:2px}
+.toggle-tema:active .toggle-bola{transform:scale(.92)}
+:root[data-tema="escuro"] .toggle-trilha{
+  background:linear-gradient(120deg,#0b2e26,#123c31 55%,#1a2e3a);
+  border-color:#2a5546;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.55),0 4px 14px rgba(0,0,0,.4)}
+:root[data-tema="escuro"] .toggle-bola{transform:translateX(28px);
+  background:radial-gradient(circle at 35% 30%,#2a4a3e,#173028 72%);
+  box-shadow:0 3px 10px rgba(0,0,0,.55)}
+:root[data-tema="escuro"] .toggle-tema:active .toggle-bola{transform:translateX(28px) scale(.92)}
+:root[data-tema="escuro"] .toggle-sol{opacity:0;transform:rotate(120deg) scale(.5)}
+:root[data-tema="escuro"] .toggle-lua{opacity:1;transform:rotate(0) scale(1)}
+:root[data-tema="escuro"] .toggle-estrelas i{opacity:.9}
+@media(max-width:560px){
+  .nav{padding:14px 16px;gap:8px}
+  .toggle-tema{width:54px}
+  .toggle-trilha{left:1px;right:1px}
+  :root[data-tema="escuro"] .toggle-bola{transform:translateX(22px)}
+  :root[data-tema="escuro"] .toggle-tema:active .toggle-bola{transform:translateX(22px) scale(.92)}
+}
+@media(max-width:480px){
+  /* topo sem estourar no celular: Admin vira só o ícone (aria-label mantém o nome) */
+  .link-admin span{display:none}
+  .link-admin{padding:8px}
+}
+
+/* transição de cores só durante a troca de tema */
+html.tema-trocando body,html.tema-trocando body *,
+html.tema-trocando body *::before,html.tema-trocando body *::after{
+  transition:background-color .4s ease,color .4s ease,border-color .4s ease,
+    fill .4s ease,stroke .4s ease,box-shadow .4s ease!important}
+@media(prefers-reduced-motion:reduce){
+  html.tema-trocando body,html.tema-trocando body *,
+  html.tema-trocando body *::before,html.tema-trocando body *::after{transition:none!important}
+  .toggle-bola,.toggle-icone,.toggle-trilha{transition:none}
+}
+
+/* variáveis do tema escuro */
+:root[data-tema="escuro"]{
+  --bg:#07120f; --surface:#0d1f1a; --ink:#f2ead9; --muted:#b8ad94;
+  --accent:#f59a5c; --accent-soft:#3a2417; --teal:#4fc4ae; --line:#22382f;
+  --shadow:0 30px 70px rgba(0,0,0,.5);
+  --elevado:#12271f; --elevado-2:#173028; --campo:#0a1a15;
+  --areia:#f2c078; --borda-areia:#6b5322; --fundo-quente:#2a1d12;
+  color-scheme:dark;
+}
+:root[data-tema="escuro"] body{
+  background-image:linear-gradient(to right,rgba(242,234,217,.04) 1px,transparent 1px)}
+:root[data-tema="escuro"] ::selection{background:#6b4423;color:#f2ead9}
+:root[data-tema="escuro"] ::placeholder{color:#9a8f74}
+:root[data-tema="escuro"] .nav{background:rgba(7,18,15,.88)}
+:root[data-tema="escuro"] .btn-dark{background:linear-gradient(135deg,#f2c078,#e8a94f);color:#241708}
+:root[data-tema="escuro"] .btn-dark:hover{background:linear-gradient(135deg,#f6d29a,#f0b968)}
+:root[data-tema="escuro"] .btn-ghost:hover{border-color:var(--areia)}
+:root[data-tema="escuro"] .selo{color:#241708}
+:root[data-tema="escuro"] .codigo{border:1px solid var(--line)}
+:root[data-tema="escuro"] input,
+:root[data-tema="escuro"] select{background:var(--campo);color:var(--ink)}
+:root[data-tema="escuro"] .alerta,
+:root[data-tema="escuro"] .folha-erro,
+:root[data-tema="escuro"] .banco-alerta{background:#3a1c10;border-color:#7a3c1e;color:#f4b183}
+:root[data-tema="escuro"] .sucesso{background:#10362b;border-color:#1f5c4a;color:#8fe0c6}
+
+/* superfícies elevadas (antes brancas fixas) */
+:root[data-tema="escuro"] .opcao,
+:root[data-tema="escuro"] .onboarding-lista li,
+:root[data-tema="escuro"] .construtor,
+:root[data-tema="escuro"] .stepper,
+:root[data-tema="escuro"] .folha-fechar,
+:root[data-tema="escuro"] .marcacao-item,
+:root[data-tema="escuro"] .folha-tipo,
+:root[data-tema="escuro"] .instalar-beneficios li,
+:root[data-tema="escuro"] .instalar-passos li,
+:root[data-tema="escuro"] .admin-detalhe div,
+:root[data-tema="escuro"] .detalhe-status,
+:root[data-tema="escuro"] .colab-cartao-grade div,
+:root[data-tema="escuro"] .banco-cobertura div,
+:root[data-tema="escuro"] .mapa-filtro,
+:root[data-tema="escuro"] .turma-chip,
+:root[data-tema="escuro"] .monet-estado,
+:root[data-tema="escuro"] .detalhe-selo-suave,
+:root[data-tema="escuro"] .colab-selo-modelo.sem,
+:root[data-tema="escuro"] .colab-detalhes-btn,
+:root[data-tema="escuro"] .notif-item{background:var(--elevado)}
+:root[data-tema="escuro"] .opcao:hover{border-color:var(--areia)}
+:root[data-tema="escuro"] .opcao.ativa,
+:root[data-tema="escuro"] .conferencia,
+:root[data-tema="escuro"] .folha-tipo:has(input:checked),
+:root[data-tema="escuro"] .notif-item.nao-lida{background:var(--fundo-quente);border-color:#6b4423}
+:root[data-tema="escuro"] .folga-video{background:var(--elevado)}
+:root[data-tema="escuro"] .onb-icone{background:linear-gradient(150deg,#2a2113,#0f2e26)}
+
+/* selo da folga e calendário */
+:root[data-tema="escuro"] .selo-folga{
+  background:linear-gradient(120deg,#2a2113,#1d2b1c 55%,#0f2e26);border-color:var(--borda-areia)}
+:root[data-tema="escuro"] .selo-sol{color:#f2a65a}
+:root[data-tema="escuro"] .selo-folga.chegando{animation:brilho-chegando-escuro 2.4s ease-in-out infinite}
+@keyframes brilho-chegando-escuro{0%,100%{box-shadow:0 0 0 0 rgba(242,166,90,0)}50%{box-shadow:0 14px 38px rgba(242,166,90,.28)}}
+:root[data-tema="escuro"] .cal-dia:hover{border-color:var(--areia)}
+:root[data-tema="escuro"] .cal-dia.folga{
+  background:linear-gradient(160deg,#3d2c14,#2c3418 55%,#1f4034);
+  border-color:#7a5a26;color:var(--areia)}
+:root[data-tema="escuro"] .cal-dia.folga.hoje{box-shadow:0 0 0 3px rgba(242,166,90,.4)}
+:root[data-tema="escuro"] .cal-dia.selecionado{outline-color:var(--areia)}
+:root[data-tema="escuro"] .amostra.folga{
+  background:linear-gradient(160deg,#3d2c14,#1f4034);border-color:#7a5a26}
+
+/* folhas, modais e instalação */
+:root[data-tema="escuro"] .folha{box-shadow:0 -18px 60px rgba(0,0,0,.6)}
+:root[data-tema="escuro"] .folha-fundo.aberta{background:rgba(0,0,0,.62)}
+:root[data-tema="escuro"] .instalar-fundo.aberta{background:rgba(0,0,0,.66)}
+:root[data-tema="escuro"] .instalar-cartao{
+  background:linear-gradient(175deg,#1c1a10,var(--surface) 46%);
+  border-color:var(--borda-areia);box-shadow:0 -18px 60px rgba(0,0,0,.6)}
+:root[data-tema="escuro"] .aba-instalar{border-color:rgba(242,192,120,.4);
+  box-shadow:-10px 14px 34px rgba(0,0,0,.55)}
+
+/* sininho e notificações */
+:root[data-tema="escuro"] .sininho:hover{background:rgba(242,234,217,.08)}
+:root[data-tema="escuro"] .sininho:active{background:rgba(242,234,217,.13)}
+:root[data-tema="escuro"] .notif-icone.cancelado{background:#3a2417;color:#f4b183}
+
+/* painel admin */
+:root[data-tema="escuro"] .link-admin:hover{color:#8fe0c6;border-color:#1f5c4a;background:rgba(79,196,174,.1)}
+:root[data-tema="escuro"] .admin .muted,
+:root[data-tema="escuro"] .kpi-detalhe,
+:root[data-tema="escuro"] .mapa-resumo,
+:root[data-tema="escuro"] .mapa-grupo-linha .muted,
+:root[data-tema="escuro"] .mapa-minimo,
+:root[data-tema="escuro"] .mapa-nome-texto small{color:var(--muted)}
+:root[data-tema="escuro"] .admin-hero{
+  background:linear-gradient(125deg,#1c1a10 0%,var(--surface) 52%,#0f2e26 100%);
+  border-color:var(--borda-areia);box-shadow:0 24px 54px rgba(0,0,0,.45)}
+:root[data-tema="escuro"] .admin .cartao{box-shadow:0 18px 44px rgba(0,0,0,.4)}
+:root[data-tema="escuro"] .admin-stats{box-shadow:0 14px 34px rgba(0,0,0,.4)}
+:root[data-tema="escuro"] .admin .stat{background:rgba(255,255,255,.04)}
+:root[data-tema="escuro"] .admin-spinner{border-color:var(--line);border-top-color:var(--accent)}
+:root[data-tema="escuro"] .skel{
+  background:linear-gradient(100deg,#12271f 40%,#1a352a 50%,#12271f 60%);background-size:200% 100%}
+:root[data-tema="escuro"] .colab-avatar{
+  background:linear-gradient(150deg,#3d2c14,#14362c);color:var(--areia);border-color:#7a5a26}
+:root[data-tema="escuro"] .colab-selo-modelo{background:#10362b;border-color:#1f5c4a;color:#8fe0c6}
+:root[data-tema="escuro"] .detalhe-status.folga{
+  background:linear-gradient(140deg,var(--fundo-quente),#0f2e26);border-color:var(--borda-areia)}
+:root[data-tema="escuro"] .detalhe-status.trabalho{background:linear-gradient(140deg,var(--elevado),#0f2019)}
+:root[data-tema="escuro"] .detalhe-status-icone{background:var(--elevado-2)}
+:root[data-tema="escuro"] .monet-estado.ligado{background:#10362b;border-color:#1f5c4a;color:#8fe0c6}
+:root[data-tema="escuro"] .admin-tabela th{background:var(--campo)}
+:root[data-tema="escuro"] .admin-tabela tbody tr:hover,
+:root[data-tema="escuro"] .admin-tabela tbody tr:focus-visible{background:var(--elevado-2)}
+:root[data-tema="escuro"] .admin-tabela-wrap{box-shadow:0 18px 44px rgba(0,0,0,.4)}
+:root[data-tema="escuro"] .colab-cartao:active{background:var(--elevado-2)}
+:root[data-tema="escuro"] .colab-detalhes-btn:hover{background:var(--fundo-quente)}
+
+/* gráficos */
+:root[data-tema="escuro"] .graf-media{stroke:#8a7f63}
+:root[data-tema="escuro"] .graf-amostra.media{
+  background:repeating-linear-gradient(90deg,#8a7f63 0 5px,transparent 5px 9px)}
+:root[data-tema="escuro"] .graf-ponto{fill:var(--surface)}
+:root[data-tema="escuro"] .graf-anotacao rect{fill:#f2ead9}
+:root[data-tema="escuro"] .graf-anotacao text{fill:#1c1a17}
+:root[data-tema="escuro"] .graf-tip{background:#f2ead9;color:#1c1a17}
+:root[data-tema="escuro"] .barra-trilha{background:#1a2e26}
+:root[data-tema="escuro"] .donut{filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+:root[data-tema="escuro"] .donut > circle{stroke:#22382f}
+
+/* gestão: avisos, toast e mapa por turno */
+:root[data-tema="escuro"] .gestao-aviso{background:#241c0f;border-color:#7a5a26;color:#e8c491}
+:root[data-tema="escuro"] .gestao-aviso code{background:var(--campo)}
+:root[data-tema="escuro"] .gestao-toast{background:#f2ead9;color:#1c1a17}
+:root[data-tema="escuro"] .gestao-toast.erro{background:#8a3410;color:#fff}
+:root[data-tema="escuro"] .mapa-filtro:hover{border-color:#7a5a26}
+:root[data-tema="escuro"] .mapa-rolagem{box-shadow:0 18px 44px rgba(0,0,0,.45);
+  scrollbar-color:#2a5546 var(--campo)}
+:root[data-tema="escuro"] .mapa-rolagem::-webkit-scrollbar-track{background:var(--campo)}
+:root[data-tema="escuro"] .mapa-rolagem::-webkit-scrollbar-thumb{
+  background:linear-gradient(90deg,#2d8a7a,#6b5322);border-color:var(--campo)}
+:root[data-tema="escuro"] .mapa-fade{
+  background:linear-gradient(90deg,transparent,rgba(7,18,15,.94))}
+:root[data-tema="escuro"] .mapa-tabela th,
+:root[data-tema="escuro"] .mapa-tabela td{border-bottom-color:#1a2e26}
+:root[data-tema="escuro"] .mapa-dia{background:var(--campo)}
+:root[data-tema="escuro"] .mapa-dia.fds{background:#0d2019}
+:root[data-tema="escuro"] .mapa-dia.hoje{background:var(--fundo-quente)}
+:root[data-tema="escuro"] .mapa-nome{box-shadow:6px 0 12px -8px rgba(0,0,0,.6)}
+:root[data-tema="escuro"] .mapa-nome.cabeca{background:var(--campo)}
+:root[data-tema="escuro"] .mapa-grupo td{background:linear-gradient(90deg,#0f2019,var(--surface))}
+:root[data-tema="escuro"] .mapa-alerta{color:#f4b183}
+:root[data-tema="escuro"] .mapa-celula.fds{background:rgba(255,255,255,.03)}
+:root[data-tema="escuro"] .mapa-celula.hoje{background:var(--fundo-quente)}
+:root[data-tema="escuro"] .mapa-celula-btn{color:#5f7268}
+:root[data-tema="escuro"] .mapa-celula.folga .mapa-celula-btn{
+  background:linear-gradient(150deg,#3d2c14,#1f4034);color:var(--areia)}
+:root[data-tema="escuro"] .mapa-celula.trabalho .mapa-celula-btn{color:var(--teal)}
+:root[data-tema="escuro"] .mapa-celula.trabalho .mapa-celula-btn:hover{background:#10362b;color:#8fe0c6}
+:root[data-tema="escuro"] .mapa-celula.sem .mapa-celula-btn{color:#33463d}
+:root[data-tema="escuro"] .mapa-cobertura th,
+:root[data-tema="escuro"] .mapa-cobertura td{background:var(--campo)}
+:root[data-tema="escuro"] .mapa-cobertura-num{color:#8fe0c6}
+:root[data-tema="escuro"] .mapa-cobertura-num.critico{color:#fff}
+:root[data-tema="escuro"] .turma-chip:hover{border-color:#7a5a26}
+:root[data-tema="escuro"] .admins-remover{color:#f4b183}
