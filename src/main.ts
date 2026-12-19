@@ -23,6 +23,7 @@ import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
+import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes } from './notificacoes';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -563,10 +564,11 @@ function botaoSair(): string {
   const admin = souAdmin
     ? `<a class="link-admin" href="#admin" id="ir-admin">${ICONE_PAINEL}<span>Admin</span></a><span class="nav-divisor" aria-hidden="true"></span>`
     : '';
-  return `<span class="nav-acoes">${admin}<button class="link sair" id="sair">Sair</button></span>`;
+  return `<span class="nav-acoes">${sininhoHTML()}${admin}<button class="link sair" id="sair">Sair</button></span>`;
 }
 
 function ligarSair() {
+  ligarSininho();
   document.getElementById('sair')?.addEventListener('click', async () => {
     if (location.hash === '#admin') history.replaceState(null, '', location.pathname);
     await supabase?.auth.signOut();
@@ -1030,8 +1032,10 @@ async function iniciar() {
     if (!session) {
       souAdmin = false;
       escalaAtual = null;
+      pararNotificacoes();
       return telaAuth();
     }
+    iniciarNotificacoes(session);
     souAdmin = emailEhAdmin(session.user.email) || (await verificarAdmin(session));
     const escala = await buscarEscala(session.user.id);
     escalaAtual = escala;
