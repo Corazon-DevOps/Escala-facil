@@ -932,3 +932,86 @@ th.mapa-nome .colab-avatar{float:none;display:inline-grid;vertical-align:middle;
   .admin .cartao{padding:20px 18px;border-radius:20px}
   .mapa-nav{padding:8px 11px}
 }
+
+/* ---- v18: densidade operacional (inspeção logada ~443px) ----
+   Só painel admin. Mapa compacto, grupo com mínimo visível sem
+   rolar, dica de rolagem, contraste e KPIs 2×2 no celular. */
+.admin .muted{color:#575046}
+.admin .sub{font-size:15.5px;line-height:1.55;margin-top:10px}
+.admin .secao{padding:clamp(30px,4vw,48px) 0 0}
+.admin h2{margin-bottom:8px}
+.admin-hero{padding:clamp(20px,3vw,36px)}
+.admin-hero h1{font-size:clamp(30px,3.2vw,46px)}
+.admin-stats{margin-top:20px}
+.admin .stat{padding:16px 18px;gap:3px}
+.admin .stat-num{font-size:clamp(28px,2.4vw,38px)}
+.kpi-detalhe{color:#575046}
+
+/* ferramentas do mapa: mês numa linha, filtros alinhados */
+.mapa-mes{flex-wrap:nowrap;min-width:0}
+.mapa-mes-titulo{white-space:nowrap;text-transform:none!important;
+  font-family:Fraunces,Georgia,serif;font-size:19px}
+.mapa-ferramentas{padding:10px 12px;gap:10px}
+.mapa-filtros{align-items:center}
+.mapa-resumo{margin:8px 0;color:#575046}
+
+/* rolagem com fade na borda direita (dica de que há mais dias) */
+.mapa-rolagem-wrap{position:relative}
+.mapa-rolagem{scrollbar-width:auto}
+.mapa-rolagem::-webkit-scrollbar{height:12px}
+.mapa-fade{position:absolute;top:0;right:0;bottom:12px;width:34px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(246,244,239,.92));border-radius:0 22px 22px 0}
+
+/* linhas do mapa 40–44px; trabalho legível, folga discreta */
+.mapa-tabela td,.mapa-tabela th{height:42px}
+.mapa-dia{height:40px;padding:5px 0 4px}
+.mapa-nome{padding:4px 12px}
+.colab-avatar.mini{width:26px;height:26px;font-size:10.5px}
+th.mapa-nome .colab-avatar{margin-right:8px}
+.mapa-nome-texto{max-width:calc(100% - 38px);line-height:1.18}
+.mapa-nome-texto strong{font-size:13px}
+.mapa-nome-texto small{font-size:11px;color:#575046}
+.mapa-celula{padding:2px 1px}
+.mapa-celula-btn{height:36px;max-width:36px;border-radius:10px}
+.mapa-celula.trabalho .mapa-celula-btn{color:#14665a;font-size:9px}
+.mapa-celula.trabalho .mapa-celula-btn:hover{background:#e2f0ea;color:#0f4d42;transform:none}
+.mapa-celula.folga .mapa-celula-btn{background:linear-gradient(150deg,#f7ead2,#dcebe2);
+  color:#b97a2e;font-size:12px}
+.mapa-celula.sem .mapa-celula-btn{color:#c9bda6}
+.mapa-cobertura-num{padding:6px 0}
+
+/* grupo compacto ~40px, cobertura mínima inline à esquerda */
+.mapa-grupo td{height:40px}
+.mapa-grupo-linha{padding:7px 12px;gap:6px 12px;flex-wrap:wrap;
+  max-width:min(940px,calc(100vw - 56px))}
+.mapa-grupo-linha>strong{font-size:15.5px;white-space:nowrap}
+.mapa-grupo-linha .muted{font-size:12.5px;color:#575046}
+.mapa-minimo{margin-left:0;font-size:12.5px;color:#575046}
+.mapa-minimo input{width:56px;padding:5px 8px;min-height:32px}
+
+/* lista: busca/filtros visíveis e alinhados; botão de detalhes */
+.admin-ferramentas{align-items:center}
+.admin-ferramentas input[type="search"]{min-height:44px;font-size:15px}
+.admin-ferramentas select{min-height:44px}
+.colab-detalhes-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+  background:#fff;color:var(--accent);font:inherit;font-weight:800;cursor:pointer;flex:none}
+.colab-detalhes-btn:hover{border-color:var(--accent);background:#fdf3ec}
+.colab-detalhes-btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.admins-id strong{white-space:normal;overflow-wrap:anywhere}
+.admins-remover{flex:none}
+
+@media(max-width:760px){
+  .admin-stats{grid-template-columns:1fr 1fr}
+  .admin .stat{padding:14px 15px}
+  .admin .stat-num{font-size:27px}
+  .mapa-col-nome{width:132px}
+  .mapa-tabela{min-width:1186px} /* 132 + 31×34 */
+  .mapa-grupo-linha{max-width:calc(100vw - 44px)}
+  .mapa-mes-titulo{font-size:16.5px}
+  .mapa-nav{padding:7px 10px;min-height:38px}
+  .mapa-ferramentas{gap:9px}
+  .admin-ferramentas{flex-direction:row;flex-wrap:wrap}
+  .admin-ferramentas input[type="search"]{flex:1 1 100%;width:100%}
+  .admin-ferramentas select{flex:1 1 0;width:auto}
+  .colab-cartao{padding:14px;gap:10px}
+}

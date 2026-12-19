@@ -354,7 +354,7 @@ let painelCarregandoPara: string | null = null;
 // tela de erro 20s depois com "demorou demais").
 let timerSegurancaPainel: number | undefined;
 let contadorPainel: number | undefined;
-export const VERSAO_PAINEL = 'painel-v17-responsivo';
+export const VERSAO_PAINEL = 'painel-v18-densidade';
 
 
 /**
@@ -736,6 +736,12 @@ async function telaAdminInterna(
         <h2>Quem está usando <small class="muted" id="admin-colab-total">${colaboradoresPendentes ? '(carregando…)' : `(${colaboradores.length})`}</small></h2>
         <div class="admin-ferramentas">
           <input type="search" id="admin-busca" placeholder="Buscar nome ou e-mail…" aria-label="Buscar colaborador" />
+          <select id="admin-filtro-turma" aria-label="Filtrar por turma">
+            <option value="TODAS">Todas as turmas</option>
+            <option value="A">Turno A</option><option value="B">Turno B</option>
+            <option value="C">Turno C</option><option value="ADM">Adm</option>
+            <option value="SEM">Sem turma</option>
+          </select>
           <select id="admin-ordenar" aria-label="Ordenar colaboradores">
             <option value="recentes">Mais recentes</option>
             <option value="nome">Nome (A–Z)</option>
@@ -815,6 +821,7 @@ async function telaAdminInterna(
   const vazio = document.getElementById('admin-vazio') as HTMLParagraphElement;
   const busca = document.getElementById('admin-busca') as HTMLInputElement;
   const ordenar = document.getElementById('admin-ordenar') as HTMLSelectElement;
+  const filtroTurma = document.getElementById('admin-filtro-turma') as HTMLSelectElement;
 
   const desenharTabela = () => {
     try { desenharTabelaInterna(); } catch (e) {
@@ -841,7 +848,11 @@ async function telaAdminInterna(
     }
     const termo = busca.value.trim().toLowerCase();
     let lista = colaboradores.filter((c) =>
-      !termo || c.nome.toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo));
+      (!termo || c.nome.toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo)) &&
+      (filtroTurma.value === 'TODAS' || (c.turma ?? 'SEM') === filtroTurma.value));
+    const totalEl = document.getElementById('admin-colab-total');
+    if (totalEl) totalEl.textContent = lista.length === colaboradores.length
+      ? `(${colaboradores.length})` : `(${lista.length} de ${colaboradores.length})`;
     lista = [...lista].sort((a, b) => {
       switch (ordenar.value) {
         case 'nome': return a.nome.localeCompare(b.nome, 'pt-BR');
@@ -853,8 +864,7 @@ async function telaAdminInterna(
     vazio.hidden = lista.length > 0;
     vazioCartao.hidden = lista.length > 0;
     corpo.innerHTML = lista.map((c) => `
-      <tr data-colaborador="${c.user_id}" tabindex="0" role="button"
-          aria-label="Detalhes de ${esc(c.nome)}">
+      <tr data-colaborador="${c.user_id}">
         <td><span class="colab"><span class="colab-avatar">${esc(iniciais(c.nome))}</span>
           <span class="colab-texto"><strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : c.eh_admin ? ' <span class="selo">admin</span>' : ''}</strong>
           <small>${esc(c.email)}</small></span></span></td>
@@ -863,18 +873,17 @@ async function telaAdminInterna(
         <td>${dataBR(c.criado_em)}</td>
         <td>${dataHoraBR(c.ultimo_acesso)}</td>
         <td>${c.total_marcacoes}</td>
-        <td class="colab-seta">→</td>
+        <td class="colab-seta"><button type="button" class="colab-detalhes-btn" data-detalhes aria-label="Detalhes de ${esc(c.nome)}">→</button></td>
       </tr>`).join('');
     cartoes.innerHTML = lista.map((c) => `
-      <article class="colab-cartao" data-colaborador="${c.user_id}" tabindex="0" role="button"
-          aria-label="Detalhes de ${esc(c.nome)}">
+      <article class="colab-cartao" data-colaborador="${c.user_id}">
         <div class="colab-cartao-topo">
           <span class="colab-avatar">${esc(iniciais(c.nome))}</span>
           <span class="colab-cartao-id">
             <strong>${esc(c.nome)}${c.email === session.user.email ? ' <span class="selo">você · admin</span>' : c.eh_admin ? ' <span class="selo">admin</span>' : ''}</strong>
             <small title="${esc(c.email)}">${esc(c.email)}</small>
           </span>
-          <span class="colab-seta" aria-hidden="true">→</span>
+          <button type="button" class="colab-detalhes-btn" data-detalhes aria-label="Detalhes de ${esc(c.nome)}">→</button>
         </div>
         <div class="colab-cartao-selos">
           <span class="colab-selo-modelo ${c.modelo ? '' : 'sem'}">${c.modelo ? esc(nomeModelo(c.modelo)) : 'sem escala'}</span>
@@ -900,14 +909,15 @@ async function telaAdminInterna(
         const c = colaboradores.find((x) => x.user_id === linha.dataset.colaborador);
         if (c) abrirDetalhe(c, session.user.email);
       };
-      linha.addEventListener('click', abrir);
-      linha.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); }
+      linha.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('[data-turma-definir]')) return;
+        abrir();
       });
     });
   };
   busca.addEventListener('input', desenharTabela);
   ordenar.addEventListener('change', desenharTabela);
+  filtroTurma.addEventListener('change', desenharTabela);
   desenharTabela();
 
   // Gestão (v16): mapa/admins carregam em background; se a migração ainda
@@ -1208,7 +1218,7 @@ function desenharMapaInterno(caixa: HTMLElement) {
         return `<td class="mapa-celula ${estado}${d.getDay() === 0 || d.getDay() === 6 ? ' fds' : ''}${iso === hojeIso ? ' hoje' : ''}">
           <button type="button" class="mapa-celula-btn" ${clicavel ? `data-mapa-celula="${c.user_id}|${iso}|${estado}"` : 'disabled'}
             title="${esc(rotulo)}" aria-label="${esc(rotulo)}">${
-            estado === 'folga' ? '☀' : estado === 'banco' ? '⏱' : estado === 'trabalho' ? '·' : '—'}</button></td>`;
+            estado === 'folga' ? '☀' : estado === 'banco' ? '⏱' : estado === 'trabalho' ? '●' : '—'}</button></td>`;
       }).join('');
       corpo += `<tr>
         <th class="mapa-nome" scope="row">
@@ -1230,12 +1240,13 @@ function desenharMapaInterno(caixa: HTMLElement) {
     }
   }
 
+  const rolagemAnterior = caixa.querySelector<HTMLElement>('.mapa-rolagem')?.scrollLeft ?? 0;
   caixa.innerHTML = `
     ${gestaoDisponivel === false ? avisoMigracaoGestao() : ''}
     <div class="mapa-ferramentas">
       <div class="mapa-mes">
         <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="-1" aria-label="Mês anterior">←</button>
-        <strong>${esc(formatarMes(mapaMes))}</strong>
+        <strong class="mapa-mes-titulo">${esc(formatarMes(mapaMes).replace(/^./, (c) => c.toUpperCase()))}</strong>
         <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="1" aria-label="Próximo mês">→</button>
         <button type="button" class="btn btn-ghost mapa-nav" data-mapa-mes="0">Hoje</button>
       </div>
@@ -1249,13 +1260,24 @@ function desenharMapaInterno(caixa: HTMLElement) {
     <p class="muted mapa-resumo">${colaboradores.length} colaboradores · ${comEscala} com escala ·
       ${semTurma} sem turma definida. ☀ folga · ⏱ banco agendado pela gestão ·
       toque num dia de trabalho para agendar banco de horas.</p>
-    <div class="mapa-rolagem">
+    <div class="mapa-rolagem-wrap"><div class="mapa-rolagem">
       <table class="mapa-tabela">
         <colgroup><col class="mapa-col-nome" />${dias.map(() => '<col class="mapa-col-dia" />').join('')}</colgroup>
         <thead><tr><th class="mapa-nome cabeca" scope="col">Colaborador</th>${cabecalhoDias}</tr></thead>
         <tbody>${corpo}</tbody>
       </table>
-    </div>`;
+    </div><span class="mapa-fade" aria-hidden="true"></span></div>`;
+  // Abre já em hoje (sem esconder atrás dos nomes fixos); redesenhos
+  // seguintes preservam onde o gestor estava rolando.
+  const rolagem = caixa.querySelector<HTMLElement>('.mapa-rolagem');
+  if (rolagem) {
+    if (rolagemAnterior > 0) rolagem.scrollLeft = rolagemAnterior;
+    else {
+      const cabecaHoje = rolagem.querySelector<HTMLElement>('th.mapa-dia.hoje');
+      const larguraNomes = rolagem.querySelector<HTMLElement>('th.mapa-nome.cabeca')?.offsetWidth ?? 0;
+      if (cabecaHoje) rolagem.scrollLeft = Math.max(0, cabecaHoje.offsetLeft - larguraNomes - 8);
+    }
+  }
 }
 
 function desenharAdmins() {
