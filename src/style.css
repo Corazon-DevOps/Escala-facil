@@ -1763,3 +1763,71 @@ body.offline-travado{overflow:hidden}
   .offline-espera circle,.offline-pulso,.offline-fundo.offline-treme .offline-cartao{animation:none}
   .offline-corte{animation:none;stroke-dashoffset:0}
 }
+
+/* ---- feriados no calendário + modal temático (v26) ---- */
+.cal-dia.feriado{border-color:#d9a441;box-shadow:inset 0 0 0 1px rgba(217,164,65,.55)}
+.cal-dia.feriado .cal-num{font-weight:800}
+.cal-feriado{position:absolute;top:2px;right:4px;font-size:14px;line-height:1;
+  filter:drop-shadow(0 1px 2px rgba(60,45,25,.35));animation:feriado-pulsa 2.6s ease-in-out infinite}
+@keyframes feriado-pulsa{0%,100%{transform:scale(1)}50%{transform:scale(1.18) rotate(-4deg)}}
+.amostra.feriado-amostra{background:transparent;border:1px solid #d9a441;display:inline-grid;
+  place-items:center;font-size:10px;font-style:normal}
+@media(max-width:560px){.cal-feriado{font-size:11px;top:1px;right:2px}}
+
+.feriado-folha{padding:0;overflow-x:hidden;overflow-y:auto}
+.feriado-topo{position:relative;color:#fff;padding:44px 28px 30px;text-align:center;overflow:hidden;border-radius:26px 26px 0 0}
+.feriado-topo::after{content:'';position:absolute;inset:auto -20% -55% -20%;height:70%;
+  background:radial-gradient(ellipse at center,rgba(255,255,255,.20),transparent 65%);pointer-events:none}
+.feriado-particulas{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.feriado-particulas i{position:absolute;top:-24px;font-style:normal;color:#fff;opacity:0;
+  text-shadow:0 0 8px rgba(255,255,255,.65)}
+.feriado-particulas.anim-cai i{animation:feriado-cai linear infinite}
+.feriado-particulas.anim-flutua i{top:auto;bottom:-10px;animation:feriado-flutua ease-in-out infinite}
+.feriado-particulas.anim-brilha i{top:12%;animation:feriado-brilha ease-in-out infinite}
+@keyframes feriado-cai{0%{transform:translateY(0) rotate(0);opacity:0}
+  12%{opacity:.95}88%{opacity:.8}100%{transform:translateY(300px) rotate(300deg);opacity:0}}
+@keyframes feriado-flutua{0%{transform:translateY(0);opacity:0}
+  18%{opacity:.85}100%{transform:translateY(-290px);opacity:0}}
+@keyframes feriado-brilha{0%,100%{opacity:0;transform:scale(.6)}
+  50%{opacity:.95;transform:scale(1.25)}}
+.feriado-fechar{background:rgba(255,255,255,.16)!important;color:#fff;border-color:rgba(255,255,255,.35)!important;z-index:2}
+.feriado-icone{display:block;font-size:64px;line-height:1.1;position:relative;z-index:1;
+  filter:drop-shadow(0 10px 24px rgba(0,0,0,.45));animation:feriado-icone-entra .7s cubic-bezier(.22,1.4,.36,1) both,
+  feriado-icone-flutua 3.4s ease-in-out .7s infinite}
+@keyframes feriado-icone-entra{from{transform:scale(.4) translateY(26px);opacity:0}to{transform:none;opacity:1}}
+@keyframes feriado-icone-flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.feriado-tipo{position:relative;z-index:1;margin-top:14px;font-size:12px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--feriado-acento,#ffd98a)}
+.feriado-nome{position:relative;z-index:1;color:#fff;margin:8px 0 6px;
+  font-size:clamp(30px,7vw,42px);text-shadow:0 3px 18px rgba(0,0,0,.45)}
+.feriado-data{position:relative;z-index:1;color:rgba(255,255,255,.88);text-transform:capitalize;font-size:15.5px}
+.feriado-corpo{padding:24px 28px 30px;display:grid;gap:14px}
+.feriado-status{justify-self:center;font-weight:700;font-size:14.5px;padding:10px 18px;border-radius:999px;text-align:center}
+.feriado-status.folga{background:#e3f2e7;color:#14532d;border:1px solid #b7dcc2}
+.feriado-status.trabalho{background:#fdf0e2;color:#8a4a10;border:1px solid #f0d3ae}
+.feriado-texto{color:var(--muted);font-size:15.5px;line-height:1.65}
+.feriado-dica{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--feriado-acento,#d9a441);
+  border-radius:14px;padding:14px 16px;font-size:14.5px;line-height:1.6;color:var(--ink)}
+.feriado-acoes{margin-top:4px}
+:root[data-tema="escuro"] .feriado-status.folga{background:#123324;color:#a9e5bf;border-color:#1f4d35}
+:root[data-tema="escuro"] .feriado-status.trabalho{background:#3a2410;color:#f2c078;border-color:#5a3a1a}
+:root[data-tema="escuro"] .cal-dia.feriado{border-color:#a97e2f;box-shadow:inset 0 0 0 1px rgba(217,164,65,.4)}
+@media(max-width:560px){
+  .feriado-topo{padding:38px 20px 26px}
+  .feriado-icone{font-size:54px}
+  .feriado-corpo{padding:20px 20px 26px}
+}
+
+/* ---- limpar caixa de notificações (v26) ---- */
+.notif-limpar-area{display:flex;justify-content:flex-end;margin:-6px 0 12px}
+.notif-limpar{background:none;border:0;font:inherit;font-size:13.5px;font-weight:700;
+  color:var(--accent);cursor:pointer;padding:8px 4px;min-height:40px}
+.notif-limpar:hover{text-decoration:underline}
+.notif-confirmar{width:100%;background:#fdf0e2;border:1px solid #f0d3ae;border-radius:16px;
+  padding:16px;display:grid;gap:12px;font-size:14.5px}
+.notif-confirmar-acoes{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+:root[data-tema="escuro"] .notif-confirmar{background:#3a2410;border-color:#5a3a1a}
+@media(prefers-reduced-motion:reduce){
+  .cal-feriado,.feriado-icone,.feriado-particulas i{animation:none!important}
+  .feriado-particulas{display:none}
+}

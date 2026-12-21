@@ -24,7 +24,8 @@ import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
-import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou } from './notificacoes';
+import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou, notificarFeriadoSemana } from './notificacoes';
+import { feriadoNaData, feriadosRestantesDaSemana, abrirModalFeriado } from './feriados';
 import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
 import { iniciarOffline, mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
@@ -1008,6 +1009,7 @@ function telaResultado(session: Session, escala: Escala) {
         <span><i class="amostra folga"></i> folga ☀️</span>
         <span><i class="amostra hoje-amostra"></i> hoje</span>
         <span><i class="amostra marcacao-amostra"></i> marcação</span>
+        <span><i class="amostra feriado-amostra">🎄</i> feriado</span>
       </div>
       <div class="calendario" id="calendario"></div>
       <p class="detalhe-dia" id="detalhe-dia"></p>
@@ -1106,9 +1108,10 @@ function telaResultado(session: Session, escala: Escala) {
 
   const mostrarDetalhe = (data: Date) => {
     const i = infoDoDia(escala, data);
+    const feriado = feriadoNaData(data);
     detalheEl.innerHTML = `<strong>${esc(formatarCompleto(data))}</strong> — ${
       i.trabalhando ? 'trabalho' : 'folga'
-    } · ${esc(i.blocoRotulo)} · dia ${i.diaNoTrecho} de ${i.totalTrecho} · posição ${i.posicaoCiclo}/${i.cicloTotal} do ciclo`;
+    }${feriado ? ` · ${feriado.icone} ${esc(feriado.nome)}` : ''} · ${esc(i.blocoRotulo)} · dia ${i.diaNoTrecho} de ${i.totalTrecho} · posição ${i.posicaoCiclo}/${i.cicloTotal} do ciclo`;
   };
 
   const desenhar = () => {
@@ -1126,8 +1129,9 @@ function telaResultado(session: Session, escala: Escala) {
       const i = infoDoDia(escala, data);
       const ehHoje = data.getTime() === hojeData.getTime();
       const temMarcacao = marcacoes.some((m) => m.data === isoDe(data));
-      html += `<button type="button" class="cal-dia ${i.trabalhando ? 'trabalho' : 'folga'} ${ehHoje ? 'hoje' : ''}"
-        data-dia="${dia}" aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}</button>`;
+      const feriado = feriadoNaData(data);
+      html += `<button type="button" class="cal-dia ${i.trabalhando ? 'trabalho' : 'folga'} ${ehHoje ? 'hoje' : ''}${feriado ? ' feriado' : ''}"
+        data-dia="${dia}"${feriado ? ` data-feriado="${feriado.id}" title="${esc(feriado.nome)}"` : ''} aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${feriado ? `, feriado: ${esc(feriado.nome)}` : ''}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${feriado ? `<span class="cal-feriado" aria-hidden="true">${feriado.icone}</span>` : i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}</button>`;
     }
     calEl.innerHTML = html;
     calEl.querySelectorAll<HTMLButtonElement>('.cal-dia').forEach((b) =>
@@ -1136,7 +1140,17 @@ function telaResultado(session: Session, escala: Escala) {
         b.classList.add('selecionado');
         const dataClicada = new Date(ano, mes, Number(b.dataset.dia));
         mostrarDetalhe(dataClicada);
-        abrirCartaoDia(session, escala, dataClicada, () => desenhar());
+        const feriado = feriadoNaData(dataClicada);
+        if (feriado) {
+          const temBanco = marcacoes.some(
+            (m) => m.data === isoDe(dataClicada) && m.tipo === 'banco_horas',
+          );
+          abrirModalFeriado(feriado, infoDoDia(escala, dataClicada), temBanco, () =>
+            abrirCartaoDia(session, escala, dataClicada, () => desenhar()),
+          );
+        } else {
+          abrirCartaoDia(session, escala, dataClicada, () => desenhar());
+        }
       }),
     );
   };
@@ -1158,6 +1172,23 @@ function telaResultado(session: Session, escala: Escala) {
   desenhar();
   mostrarDetalhe(hoje());
   void carregarMarcacoes(session.user.id).then(() => desenhar());
+
+  // Feriado na semana (v26): aviso no sininho uma vez por feriado,
+  // dizendo se cai em trabalho ou folga, para a pessoa se programar.
+  for (const feriado of feriadosRestantesDaSemana()) {
+    const infoFeriado = infoDoDia(escala, feriado.data);
+    const diaSemana = feriado.data.toLocaleDateString('pt-BR', { weekday: 'long' });
+    const quando = feriado.iso === isoDe(hoje())
+      ? 'hoje'
+      : `${diaSemana}, ${formatarDia(feriado.data)}`;
+    void notificarFeriadoSemana({
+      titulo: `${feriado.icone} Feriado esta semana: ${feriado.nome}`,
+      corpo: `${quando.charAt(0).toUpperCase() + quando.slice(1)} — na sua escala cai em ${
+        infoFeriado.trabalhando ? 'dia de trabalho' : 'sua folga ☀️'
+      }. Toque no dia ${feriado.data.getDate()} do calendário para ver os detalhes e se programar.`,
+      dataIso: feriado.iso,
+    });
+  }
 }
 
 function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: () => void) {

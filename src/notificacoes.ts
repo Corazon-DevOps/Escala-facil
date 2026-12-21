@@ -23,11 +23,11 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-const VERSAO = 'sininho-v2-icone-refinado';
+const VERSAO = 'sininho-v26-feriado-limpar';
 
 interface Notificacao {
   id: string;
-  tipo: 'banco_agendado' | 'banco_cancelado' | 'folga_chegou';
+  tipo: 'banco_agendado' | 'banco_cancelado' | 'folga_chegou' | 'feriado_semana';
   titulo: string;
   corpo: string;
   data_evento: string | null;
@@ -54,6 +54,27 @@ let listaServidor: Notificacao[] = [];
 let listaLocal: Notificacao[] = [];
 
 const chaveLocais = (id: string) => `escala-facil:notif-locais:${id}`;
+// IDs que o usuário limpou da caixa. Enquanto a migração v26 não roda
+// (sem a RPC de apagar), o item some daqui e não volta na próxima busca.
+const chaveLimpas = (id: string) => `escala-facil:notif-limpas:${id}`;
+let idsLimpos = new Set<string>();
+
+function carregarLimpas() {
+  idsLimpos = new Set();
+  if (!usuarioId) return;
+  try {
+    const bruto = localStorage.getItem(chaveLimpas(usuarioId));
+    const parsed = bruto ? (JSON.parse(bruto) as string[]) : [];
+    if (Array.isArray(parsed)) idsLimpos = new Set(parsed.filter((x) => typeof x === 'string'));
+  } catch { /* sem storage: limpar vale só para os itens locais */ }
+}
+
+function salvarLimpas() {
+  if (!usuarioId) return;
+  try {
+    localStorage.setItem(chaveLimpas(usuarioId), JSON.stringify([...idsLimpos].slice(-300)));
+  } catch { /* idem */ }
+}
 
 function carregarLocais() {
   listaLocal = [];
@@ -62,7 +83,7 @@ function carregarLocais() {
     const bruto = localStorage.getItem(chaveLocais(usuarioId));
     const parsed = bruto ? (JSON.parse(bruto) as Notificacao[]) : [];
     if (Array.isArray(parsed)) {
-      listaLocal = parsed.filter((n) => n && n.tipo === 'folga_chegou' && typeof n.id === 'string');
+      listaLocal = parsed.filter((n) => n && (n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana') && typeof n.id === 'string');
     }
   } catch { /* aparelho sem storage: sininho segue só com o servidor */ }
 }
@@ -76,14 +97,18 @@ function salvarLocais() {
 
 function mesclar() {
   const noServidor = new Set(
-    listaServidor.filter((n) => n.tipo === 'folga_chegou').map((n) => n.data_evento),
+    listaServidor
+      .filter((n) => n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana')
+      .map((n) => `${n.tipo}:${n.data_evento}`),
   );
-  const locaisVivos = listaLocal.filter((n) => !noServidor.has(n.data_evento));
+  const locaisVivos = listaLocal.filter(
+    (n) => !noServidor.has(`${n.tipo}:${n.data_evento}`) && !idsLimpos.has(n.id),
+  );
   if (locaisVivos.length !== listaLocal.length) {
     listaLocal = locaisVivos;
     salvarLocais();
   }
-  lista = [...listaLocal, ...listaServidor].sort(
+  lista = [...listaLocal, ...listaServidor.filter((n) => !idsLimpos.has(n.id))].sort(
     (a, b) => new Date(b.criado_em).getTime() - new Date(a.criado_em).getTime(),
   );
 }
@@ -194,6 +219,7 @@ export function iniciarNotificacoes(session: Session) {
   if (!mesmoUsuario) {
     lista = [];
     listaServidor = [];
+    carregarLimpas();
     carregarLocais();
     mesclar();
     disponivel = listaLocal.length > 0 ? true : null;
@@ -220,6 +246,7 @@ export function pararNotificacoes() {
   lista = [];
   listaServidor = [];
   listaLocal = [];
+  idsLimpos = new Set();
   disponivel = null;
   naoLidasAntes = 0;
   primeiraBusca = true;
@@ -274,6 +301,120 @@ export async function notificarFolgaChegou(dados: { mensagem: string; blocoInici
   // Com erro (migração faltando/rede), o item local já está no sininho.
 }
 
+
+/**
+ * Feriado na semana (v26): aviso no sininho, uma vez por feriado, para
+ * a pessoa se programar. Nasce local na hora e tenta gravar no banco
+ * pela RPC registrar_feriado_semana; sem a migração, fica no aparelho.
+ *
+ * Push honesto: com o app fechado não há como avisar hoje (exige
+ * servidor com chaves VAPID — fase 2). Se a pessoa já tiver dado
+ * permissão de notificação ao navegador, mostramos também a
+ * notificação do sistema ao abrir o app na semana do feriado.
+ */
+export async function notificarFeriadoSemana(dados: {
+  titulo: string; corpo: string; dataIso: string;
+}) {
+  if (!usuarioId) return;
+  const idLocal = `local:feriado:${dados.dataIso}`;
+  const jaExiste =
+    idsLimpos.has(idLocal) ||
+    listaLocal.some((n) => n.id === idLocal) ||
+    listaServidor.some((n) => n.tipo === 'feriado_semana' && n.data_evento === dados.dataIso);
+  if (!jaExiste) {
+    listaLocal = [
+      {
+        id: idLocal,
+        tipo: 'feriado_semana',
+        titulo: dados.titulo,
+        corpo: dados.corpo,
+        data_evento: dados.dataIso,
+        lida: false,
+        curtida: false,
+        criado_em: new Date().toISOString(),
+      },
+      ...listaLocal,
+    ];
+    salvarLocais();
+    mesclar();
+    disponivel = true;
+    naoLidasAntes = naoLidas();
+    atualizarSino(true);
+    mostrarNotificacaoSistema(dados.titulo, dados.corpo);
+  }
+  if (!supabase) return;
+  const { error } = await consultar(
+    (signal) => supabase!
+      .rpc('registrar_feriado_semana', {
+        p_titulo: dados.titulo,
+        p_corpo: dados.corpo,
+        p_data_evento: dados.dataIso,
+      })
+      .retry(false)
+      .abortSignal(signal),
+    8_000,
+    'registrar_feriado_semana',
+  );
+  if (!error) void buscar();
+}
+
+// Notificação do sistema só com permissão já concedida — nunca pedimos
+// permissão do nada. Sem permissão, o sininho é o aviso.
+function mostrarNotificacaoSistema(titulo: string, corpo: string) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.ready.then((reg) =>
+        reg.showNotification(titulo, { body: corpo, icon: '/icons/icon-192.png', tag: 'feriado-semana' }),
+      );
+    } else {
+      new Notification(titulo, { body: corpo });
+    }
+  } catch { /* navegador sem suporte: sininho basta */ }
+}
+
+/**
+ * Limpar a caixa (v26): apaga as notificações do próprio usuário.
+ * Com a migração v26, a RPC apaga no banco de verdade. Sem ela, os
+ * itens somem deste aparelho (lista de limpas) e não voltam na busca.
+ * Não toca em escala, marcações nem saldo — só notificações.
+ */
+async function limparCaixa(fundo: HTMLElement) {
+  if (!usuarioId || !lista.length) return;
+  const ids = lista.map((n) => n.id);
+  ids.forEach((id) => idsLimpos.add(id));
+  salvarLimpas();
+  listaLocal = [];
+  salvarLocais();
+  listaServidor = [];
+  mesclar();
+  naoLidasAntes = 0;
+  atualizarSino();
+  const listaEl = fundo.querySelector('.notif-lista');
+  if (listaEl) listaEl.innerHTML = vaziaHTML();
+  fundo.querySelector('.notif-limpar-area')?.remove();
+  if (!supabase) return;
+  const { error } = await consultar(
+    (signal) => supabase!.rpc('limpar_minhas_notificacoes').retry(false).abortSignal(signal),
+    8_000,
+    'limpar_minhas_notificacoes',
+  );
+  // Sem a migração, o erro é esperado: a caixa já está limpa neste
+  // aparelho. Com a migração, o banco apaga e a lista de limpas pode
+  // ser esquecida na próxima busca.
+  if (!error) {
+    idsLimpos = new Set();
+    salvarLimpas();
+  }
+}
+
+function vaziaHTML(): string {
+  return `<div class="notif-vazia">${SINO}
+    <p><strong>Nenhuma notificação por aqui</strong></p>
+    <p class="muted">Quando a gestão agendar um banco de horas, sua folga chegar 🌴 ou houver feriado na semana 📅, o aviso aparece aqui.</p>
+  </div>`;
+}
+
 // ---------- modal ----------
 
 function tempoRelativo(iso: string): string {
@@ -299,7 +440,7 @@ function dataEventoBonita(iso: string | null): string {
 
 function itemHTML(n: Notificacao): string {
   const cancelado = n.tipo === 'banco_cancelado';
-  const icone = cancelado ? '✕' : n.tipo === 'folga_chegou' ? '🌴' : '⏱️';
+  const icone = cancelado ? '✕' : n.tipo === 'folga_chegou' ? '🌴' : n.tipo === 'feriado_semana' ? '📅' : '⏱️';
   return `<article class="notif-item ${n.lida ? '' : 'nao-lida'}" data-notif="${n.id}">
     <span class="notif-icone ${cancelado ? 'cancelado' : ''}" aria-hidden="true">${icone}</span>
     <div class="notif-texto">
@@ -322,13 +463,18 @@ export function abrirNotificacoes() {
     <button class="folha-fechar" aria-label="Fechar">✕</button>
     <p class="kicker">Sininho</p>
     <h2 class="folha-titulo notif-titulo-modal">Notificações</h2>
+    ${lista.length ? `<div class="notif-limpar-area">
+      <button type="button" class="notif-limpar" data-limpar>Limpar caixa</button>
+      <div class="notif-confirmar" data-confirmar hidden>
+        <p>Apagar todas as ${lista.length} notificações? Isso não mexe na sua escala.</p>
+        <div class="notif-confirmar-acoes">
+          <button type="button" class="btn btn-ghost pequeno" data-limpar-nao>Cancelar</button>
+          <button type="button" class="btn btn-dark pequeno" data-limpar-sim>Sim, limpar</button>
+        </div>
+      </div>
+    </div>` : ''}
     <div class="notif-lista">
-      ${lista.length
-        ? lista.map(itemHTML).join('')
-        : `<div class="notif-vazia">${SINO}
-             <p><strong>Nenhuma notificação por aqui</strong></p>
-             <p class="muted">Quando a gestão agendar um banco de horas para você — ou quando sua folga chegar 🌴 — o aviso aparece aqui.</p>
-           </div>`}
+      ${lista.length ? lista.map(itemHTML).join('') : vaziaHTML()}
     </div>
   </div>`;
   document.body.appendChild(fundo);
@@ -347,6 +493,21 @@ export function abrirNotificacoes() {
 
   fundo.querySelectorAll<HTMLButtonElement>('[data-curtir]').forEach((btn) =>
     btn.addEventListener('click', () => { void alternarCurtida(btn); }));
+
+  const btnLimpar = fundo.querySelector<HTMLButtonElement>('[data-limpar]');
+  const confirmar = fundo.querySelector<HTMLElement>('[data-confirmar]');
+  btnLimpar?.addEventListener('click', () => {
+    if (confirmar) confirmar.hidden = false;
+    btnLimpar.hidden = true;
+    fundo.querySelector<HTMLButtonElement>('[data-limpar-sim]')?.focus();
+  });
+  fundo.querySelector('[data-limpar-nao]')?.addEventListener('click', () => {
+    if (confirmar) confirmar.hidden = true;
+    if (btnLimpar) btnLimpar.hidden = false;
+  });
+  fundo.querySelector('[data-limpar-sim]')?.addEventListener('click', () => {
+    void limparCaixa(fundo);
+  });
 
   // Leu: marca como lida (um respiro para a pessoa ver o destaque
   // sumindo e o badge zerando, como no Instagram).
