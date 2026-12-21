@@ -1,18 +1,21 @@
-// Abertura natalina temporária (v30): vídeo enviado por Geovane —
+// Abertura natalina temporária (v31): vídeo enviado por Geovane —
 // Papai Noel colocando a estrela na árvore, com neve — em tela cheia,
 // sem som, 1 vez por dia por aparelho, só até 01/01/2027 inclusive.
-// Some ao terminar o vídeo ou ao tocar em Entrar/Pular. Se o vídeo
-// não carregar/tocar, ou com prefers-reduced-motion/economia de
-// dados, fica só o poster com a mensagem por ~3,5s.
+// Fica visível por 6 segundos completos: se o vídeo terminar antes,
+// o último frame/poster segura até completar; só Entrar/Pular/Esc
+// fecha antes. Se o vídeo não carregar/tocar, ou com
+// prefers-reduced-motion/economia de dados, poster + mensagem
+// também seguram os 6s.
 // É só uma camada visual: não mexe em login, escala, dados nem
 // notificações, e some do caminho sozinha depois do Ano Novo.
 
-export const VERSAO_NATAL = 'natal-v30-video';
+export const VERSAO_NATAL = 'natal-v31-seis-segundos';
 
 const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-natal-video:ultimo-dia';
 const PRIMEIRO_DIA = '2026-12-20';
 const ULTIMO_DIA = '2027-01-01';
-const DURACAO_FALLBACK_MS = 3_500;
+// Tempo mínimo visível pedido por Geovane: 6 segundos completos.
+const DURACAO_MINIMA_MS = 6_000;
 const POSTER = '/media/natal-abertura-poster.jpg';
 const VIDEO = '/media/natal-abertura.mp4';
 
@@ -127,30 +130,36 @@ export function iniciarAberturaNatalina(agora = new Date()) {
   const aoTeclar = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Enter') fechar();
   };
+  // Fechamento automático nunca antes de 6s completos de tela,
+  // contados da abertura — mesmo se o vídeo acabar/falhar antes,
+  // o último frame/poster segura até completar. Fechar na mão
+  // (Entrar/Pular/Esc) continua imediato.
+  const inicio = performance.now();
   const agendarFechamento = (ms: number) => {
     window.clearTimeout(relogio);
-    relogio = window.setTimeout(fechar, ms);
+    const decorrido = performance.now() - inicio;
+    const espera = Math.max(ms, DURACAO_MINIMA_MS - decorrido, 0);
+    relogio = window.setTimeout(fechar, espera);
   };
 
-  // Sem vídeo (reduced-motion/economia) ou enquanto ele não começa:
-  // poster + mensagem por ~3,5s. Se começar a tocar, quem manda é o
-  // fim do vídeo — com teto de segurança pelo tempo restante.
-  agendarFechamento(DURACAO_FALLBACK_MS);
+  agendarFechamento(DURACAO_MINIMA_MS);
 
   if (video) {
     video.muted = true;
     video.defaultMuted = true;
+    video.playbackRate = 1; // velocidade normal, sem acelerar
     video.addEventListener('playing', () => {
-      const restante = Number.isFinite(video.duration)
-        ? Math.max(0, (video.duration - video.currentTime) * 1000)
-        : 6_500;
-      agendarFechamento(restante + 900);
+      video.playbackRate = 1;
+      // Total de tela: 6s completos desde a abertura (o vídeo tem
+      // ~6s; se acabar um tico antes, o frame final segura).
+      agendarFechamento(0);
     });
-    video.addEventListener('ended', fechar);
+    // Vídeo acabou: segura o último frame até completar os 6s.
+    video.addEventListener('ended', () => agendarFechamento(0));
     const falharParaPoster = () => {
       if (fechada) return;
       video.remove(); // o poster de fundo continua na tela
-      agendarFechamento(DURACAO_FALLBACK_MS);
+      agendarFechamento(0);
     };
     video.addEventListener('error', falharParaPoster, true);
     video.play().catch(falharParaPoster);
