@@ -9,7 +9,7 @@
 
 import { hoje, isoDe, somarDias, formatarCompleto, type DiaInfo } from './escala';
 
-export const VERSAO_FERIADOS = 'feriados-v26-calendario';
+export const VERSAO_FERIADOS = 'feriados-v27-modal-topo';
 
 export interface Feriado {
   id: string;
@@ -232,19 +232,30 @@ export function abrirModalFeriado(
     : info.trabalhando
       ? 'Você trabalha neste feriado. Vale conferir com a gestão como fica a compensação ou o banco de horas — e, se quiser, marcar um banco aqui pelo app.'
       : 'Feriado dentro da folga: descanso em dobro. Aproveite para programar algo bom com quem você ama.';
+  const diaSemana = feriado.data.getDay();
+  const pertoFimSemana = diaSemana === 1 || diaSemana === 5 || diaSemana === 0 || diaSemana === 6;
+  const emenda = diaSemana === 2 || diaSemana === 4
+    ? 'Cai numa ' + (diaSemana === 2 ? 'terça' : 'quinta') + ': se a empresa emendar, pode virar feriadão.'
+    : pertoFimSemana ? 'Colado no fim de semana: descanso mais longo para se programar.' : 'No meio da semana: quebra o ritmo e pede planejamento.';
   fundo.innerHTML = `<div class="folha feriado-folha" role="dialog" aria-modal="true"
       aria-label="Feriado: ${esc(feriado.nome)}" style="--feriado-acento:${feriado.acento}">
     <div class="feriado-topo" style="background:${feriado.gradiente}">
       <span class="feriado-particulas anim-${feriado.animacao}" aria-hidden="true">${particulas}</span>
       <button class="folha-fechar feriado-fechar" aria-label="Fechar">✕</button>
-      <span class="feriado-icone" aria-hidden="true">${feriado.icone}</span>
+      <span class="feriado-medalhao" aria-hidden="true"><span class="feriado-icone">${feriado.icone}</span></span>
       <p class="feriado-tipo">${feriado.tipo === 'nacional' ? 'Feriado nacional' : 'Ponto facultativo nacional'} · ${esc(quandoTexto(feriado.data))}</p>
       <h2 class="feriado-nome">${esc(feriado.nome)}</h2>
       <p class="feriado-data">${esc(formatarCompleto(feriado.data))} de ${feriado.data.getFullYear()}</p>
     </div>
     <div class="feriado-corpo">
       <p class="feriado-status ${info.trabalhando && !temBanco ? 'trabalho' : 'folga'}">${esc(statusEscala)}</p>
-      <p class="feriado-texto">${esc(feriado.significado)}</p>
+      <div class="feriado-grade">
+        <div><span>📅 Quando</span><strong>${esc(quandoTexto(feriado.data))}</strong></div>
+        <div><span>${feriado.icone} Tipo</span><strong>${feriado.tipo === 'nacional' ? 'Feriado nacional' : 'Ponto facultativo'}</strong></div>
+        <div><span>🧭 Na semana</span><strong>${esc(emenda.split(':')[0])}</strong></div>
+      </div>
+      <p class="feriado-texto"><strong class="feriado-rotulo">O que é</strong>${esc(feriado.significado)}</p>
+      <p class="feriado-texto"><strong class="feriado-rotulo">Para sua rotina</strong>${esc(emenda)}</p>
       <p class="feriado-texto">${esc(impacto)}</p>
       <p class="feriado-dica"><strong>Para se programar:</strong> ${esc(feriado.dica)}</p>
       <div class="acoes folha-acoes feriado-acoes">
@@ -273,5 +284,10 @@ export function abrirModalFeriado(
     // Espera a folha do feriado sair para o cartão do dia entrar na frente.
     setTimeout(aoVerDia, 280);
   });
-  (fundo.querySelector('[data-feriado-dia]') as HTMLButtonElement | null)?.focus();
+  // Abre sempre no topo: foco no fechar (topo) sem rolar a folha.
+  // Antes o foco ia para o botão do rodapé e o navegador rolava o modal até ele.
+  const folha = fundo.querySelector('.feriado-folha') as HTMLElement | null;
+  if (folha) folha.scrollTop = 0;
+  requestAnimationFrame(() => { if (folha) folha.scrollTop = 0; });
+  (fundo.querySelector('.feriado-fechar') as HTMLButtonElement | null)?.focus({ preventScroll: true });
 }
