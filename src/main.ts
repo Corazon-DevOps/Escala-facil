@@ -28,6 +28,7 @@ import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, noti
 import { feriadoNaData, feriadosNosProximosDias, abrirModalFeriado } from './feriados';
 import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
+import { iniciarAberturaNatalina } from './natal';
 import { iniciarOffline, mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
 import {
   hamburguerHTML, iniciarMenu, definirContextoMenu, fecharMenu,
@@ -1547,6 +1548,7 @@ async function iniciar() {
 }
 
 iniciarTema();
+iniciarAberturaNatalina();
 iniciarOffline(() => {
   // Internet voltou: recarrega dados da tela atual sem o usuário tocar.
   if (sessaoAtual) {

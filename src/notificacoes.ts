@@ -23,7 +23,7 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-const VERSAO = 'sininho-v28-feriado-chegando';
+const VERSAO = 'sininho-v29-balancando';
 
 interface Notificacao {
   id: string;
@@ -116,7 +116,6 @@ function mesclar() {
 // (sino escondido); true = tabela existe (sino visível).
 let disponivel: boolean | null = null;
 let naoLidasAntes = 0;
-let primeiraBusca = true;
 let buscando = false;
 let relogio: ReturnType<typeof setInterval> | null = null;
 let ouvintesLigados = false;
@@ -125,7 +124,7 @@ const naoLidas = () => lista.filter((n) => !n.lida).length;
 
 export function sininhoHTML(): string {
   const total = naoLidas();
-  return `<button type="button" class="sininho" id="sininho" data-versao="${VERSAO}"
+  return `<button type="button" class="sininho${total ? ' balancando' : ''}" id="sininho" data-versao="${VERSAO}"
     aria-label="Notificações${total ? `, ${total} não lida${total > 1 ? 's' : ''}` : ''}"
     ${disponivel ? '' : 'hidden'}>
     ${SINO}
@@ -142,8 +141,9 @@ export function contadorNotificacoes(): number | null {
   return disponivel ? naoLidas() : null;
 }
 
-// Atualiza o sino já renderizado (badge + balanço estilo Instagram).
-function atualizarSino(balancar = false) {
+// Atualiza o sino já renderizado (badge + balanço contínuo enquanto
+// houver notificação não visualizada; para ao ler — v29).
+function atualizarSino() {
   const sino = document.getElementById('sininho') as HTMLButtonElement | null;
   if (!sino) return;
   sino.hidden = !disponivel;
@@ -163,12 +163,7 @@ function atualizarSino(balancar = false) {
     'aria-label',
     `Notificações${total ? `, ${total} não lida${total > 1 ? 's' : ''}` : ''}`,
   );
-  if (balancar && total > 0) {
-    sino.classList.remove('tocando');
-    void sino.offsetWidth;
-    sino.classList.add('tocando');
-    setTimeout(() => sino.classList.remove('tocando'), 1300);
-  }
+  sino.classList.toggle('balancando', total > 0);
 }
 
 async function buscar() {
@@ -201,13 +196,8 @@ async function buscar() {
     disponivel = true;
     listaServidor = data ?? [];
     mesclar();
-    const total = naoLidas();
-    // Balança quando chega novidade — e uma vez ao entrar, se já havia
-    // algo esperando (igual ao sininho do Instagram chamando atenção).
-    const novidade = total > naoLidasAntes || (primeiraBusca && total > 0);
-    naoLidasAntes = total;
-    primeiraBusca = false;
-    atualizarSino(novidade);
+    naoLidasAntes = naoLidas();
+    atualizarSino();
   } finally {
     buscando = false;
   }
@@ -224,7 +214,6 @@ export function iniciarNotificacoes(session: Session) {
     mesclar();
     disponivel = listaLocal.length > 0 ? true : null;
     naoLidasAntes = 0;
-    primeiraBusca = true;
   }
   if (!ouvintesLigados) {
     ouvintesLigados = true;
@@ -249,7 +238,6 @@ export function pararNotificacoes() {
   idsLimpos = new Set();
   disponivel = null;
   naoLidasAntes = 0;
-  primeiraBusca = true;
   if (relogio) { clearInterval(relogio); relogio = null; }
   document.querySelector('.notif-fundo')?.remove();
 }
@@ -283,7 +271,7 @@ export async function notificarFolgaChegou(dados: { mensagem: string; blocoInici
     mesclar();
     disponivel = true;
     naoLidasAntes = naoLidas();
-    atualizarSino(true);
+    atualizarSino();
   }
   if (!supabase) return;
   const { error } = await consultar(
@@ -339,7 +327,7 @@ export async function notificarFeriadoSemana(dados: {
     mesclar();
     disponivel = true;
     naoLidasAntes = naoLidas();
-    atualizarSino(true);
+    atualizarSino();
     mostrarNotificacaoSistema(dados.titulo, dados.corpo);
   }
   if (!supabase) return;
@@ -455,6 +443,8 @@ function itemHTML(n: Notificacao): string {
 }
 
 export function abrirNotificacoes() {
+  // Abriu para ler: o balanço para já (a marcação de lida vem em 700ms).
+  document.getElementById('sininho')?.classList.remove('balancando');
   document.querySelector('.notif-fundo')?.remove();
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo notif-fundo';
@@ -483,6 +473,9 @@ export function abrirNotificacoes() {
   const fechar = () => {
     fundo.classList.remove('aberta');
     setTimeout(() => fundo.remove(), 220);
+    // Fechou antes de marcar como lida: se ainda houver não lida,
+    // o sininho volta a balançar.
+    atualizarSino();
   };
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
   fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);

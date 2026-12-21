@@ -1885,3 +1885,62 @@ body.offline-travado{overflow:hidden}
   .notif-confirmar{padding:14px;border-radius:14px}
   .notif-confirmar-acoes .btn{flex:1 1 120px;padding:12px 10px}
 }
+
+/* ---- abertura natalina + sininho balançando (v29) ----
+   Camada temporária aprovada na prévia: 1x por dia até 01/01/2027,
+   some sozinha em ~3,5s ou no Entrar. Sininho balança de leve
+   enquanto houver notificação não visualizada e para ao ler. */
+.natal-abertura{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;color:#fff;overflow:hidden;
+  padding:calc(28px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom));
+  background:radial-gradient(120% 90% at 50% 0%,#1d6a42 0%,#0c3b26 55%,#071f15 100%);
+  transition:opacity .6s ease}
+:root[data-tema="escuro"] .natal-abertura{
+  background:radial-gradient(120% 90% at 50% 0%,#14532d 0%,#082b1a 55%,#03130b 100%)}
+.natal-abertura.saindo{opacity:0;pointer-events:none}
+.natal-luzes{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-around;
+  padding-top:calc(10px + env(safe-area-inset-top));pointer-events:none}
+.natal-luzes i{width:10px;height:10px;border-radius:50%;background:#ffd166;
+  box-shadow:0 0 12px #ffd166;animation:natal-luz-pisca 1.2s ease-in-out infinite alternate}
+.natal-luzes i:nth-child(3n+2){background:#ef476f;box-shadow:0 0 12px #ef476f;animation-delay:.4s}
+.natal-luzes i:nth-child(3n){background:#7ee8c7;box-shadow:0 0 12px #7ee8c7;animation-delay:.8s}
+@keyframes natal-luz-pisca{from{opacity:.35}to{opacity:1}}
+.natal-neve{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.natal-neve i{position:absolute;top:-4%;color:#fff;opacity:.85;font-style:normal;
+  animation:natal-neve-cai linear infinite;will-change:transform}
+@keyframes natal-neve-cai{to{transform:translateY(108dvh) rotate(300deg)}}
+.natal-miolo{position:relative;z-index:1;max-width:420px;display:grid;justify-items:center}
+.natal-arvore{font-size:84px;line-height:1.1;filter:drop-shadow(0 16px 30px rgba(0,0,0,.45));
+  animation:natal-arvore-flutua 2.6s ease-in-out infinite}
+@keyframes natal-arvore-flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.natal-miolo h2{font-family:Fraunces,Georgia,serif;font-size:clamp(32px,9vw,42px);
+  margin:12px 0 8px;color:#fff}
+.natal-miolo p{opacity:.92;line-height:1.55;margin:0 0 24px;font-size:16px}
+.natal-entrar{border:0;border-radius:999px;padding:15px 34px;min-height:52px;
+  font:inherit;font-size:16px;font-weight:800;background:#f2c078;color:#3a2405;cursor:pointer;
+  box-shadow:0 14px 34px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent;
+  transition:transform .15s,background .2s}
+.natal-entrar:hover{background:#ffd79a}
+.natal-entrar:active{transform:scale(.96)}
+.natal-entrar:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-height:560px){
+  .natal-arvore{font-size:60px}
+  .natal-miolo h2{font-size:30px;margin:8px 0 6px}
+  .natal-miolo p{margin-bottom:16px}
+}
+/* balanço contínuo e discreto enquanto houver não lida */
+.sininho.balancando .sino-icone{animation:sino-balanco-continuo 1.6s ease-in-out infinite}
+@keyframes sino-balanco-continuo{
+  0%,100%{transform:rotate(0)}
+  15%{transform:rotate(16deg)}
+  30%{transform:rotate(-13deg)}
+  45%{transform:rotate(9deg)}
+  60%{transform:rotate(-6deg)}
+  75%{transform:rotate(3deg)}
+}
+@media(prefers-reduced-motion:reduce){
+  .natal-abertura{transition:none}
+  .natal-luzes,.natal-neve{display:none}
+  .natal-arvore{animation:none}
+  .sininho.balancando .sino-icone{animation:none}
+}
