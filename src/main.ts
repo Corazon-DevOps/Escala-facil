@@ -24,7 +24,7 @@ import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
-import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou, notificarFeriadoSemana } from './notificacoes';
+import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou, notificarFeriadoSemana, notificarNovidadesApp } from './notificacoes';
 import { feriadoNaData, feriadosNosProximosDias, abrirModalFeriado } from './feriados';
 import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
@@ -1506,7 +1506,9 @@ async function iniciar() {
       definirContextoMenu(null);
       return telaAuth();
     }
-    iniciarNotificacoes(session);
+    // Sininho primeiro; depois o aviso de novidades da versão (v32),
+    // uma vez por usuário — já sabendo o que o servidor tem.
+    void iniciarNotificacoes(session).then(() => notificarNovidadesApp());
     iniciarBanco(session);
     await buscarMinhaTurma();
     souAdmin = emailEhAdmin(session.user.email) || (await verificarAdmin(session));

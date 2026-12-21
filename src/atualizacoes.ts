@@ -1,0 +1,190 @@
+// Central de atualizações do Escala Fácil (v32).
+//
+// Timeline de tudo que já chegou ao app, em linguagem simples para o
+// colaborador — sem jargão técnico. Quando uma versão nova entra, ela
+// ganha uma entrada aqui no topo e o sininho avisa todo mundo uma vez
+// (notificacoes.ts, tipo 'novidades_app'); tocar no aviso abre esta
+// central. Acesso também pela sidebar ("Novidades do app").
+//
+// Para lançar a próxima versão: adicione a entrada no topo de
+// HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
+// único por versão (aparelho + banco), então ninguém recebe repetido.
+
+export const VERSAO_CENTRAL = 'central-v32-atualizacoes';
+export const VERSAO_ATUAL = 'v32';
+
+export const AVISO_NOVIDADES = {
+  titulo: `✨ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
+  corpo:
+    'Chegou a central de atualizações, com tudo que já mudou no app. ' +
+    'E tem mais: feriados no calendário com aviso na semana, abertura ' +
+    'de Natal, contagem para a folga e caixa de notificações que dá ' +
+    'para limpar. Toque para ver a linha do tempo completa.',
+};
+
+interface VersaoApp {
+  versao: string;
+  data: string;
+  emoji: string;
+  titulo: string;
+  resumo: string;
+  itens: string[];
+  destaque?: boolean;
+}
+
+// Da mais nova para a mais antiga. Datas reais de quando cada
+// novidade entrou no app.
+export const HISTORICO: VersaoApp[] = [
+  {
+    versao: 'v32',
+    data: '21/12/2026',
+    emoji: '✨',
+    titulo: 'Central de atualizações',
+    resumo: 'Agora você fica por dentro de tudo que muda no app.',
+    itens: [
+      'Esta linha do tempo, com todas as novidades desde o lançamento',
+      'Aviso no sininho quando uma versão nova chega — uma vez só, sem repetir',
+      'Acesso rápido pelo menu: “Novidades do app”',
+    ],
+    destaque: true,
+  },
+  {
+    versao: 'v26–v31',
+    data: '20/12/2026',
+    emoji: '🎄',
+    titulo: 'Feriados, Natal e caixa limpa',
+    resumo: 'O calendário aprendeu os feriados — e o app entrou no clima de fim de ano.',
+    itens: [
+      'Feriados marcados no calendário, cada um com sua tela especial: Natal com neve, Finados em preto elegante e muito mais',
+      'Aviso no sininho quando tem feriado chegando na semana, para você se programar',
+      'Conselhos de cuidado em cada feriado — se beber, não dirija e lembre do bafômetro na volta',
+      'Abertura de Natal ao abrir o app, uma vez por dia até o Ano Novo',
+      'Sininho balançando enquanto houver aviso não lido',
+      'Botão para limpar a caixa de notificações',
+    ],
+  },
+  {
+    versao: 'v24–v25',
+    data: '19/12/2026',
+    emoji: '🌴',
+    titulo: 'Contagem para a folga',
+    resumo: 'O app agora conta as horas junto com você.',
+    itens: [
+      'Cartão no topo mostrando quanto falta para sair do turno — e para a folga, no último dia',
+      'Quando a folga chega: festa na tela e mensagem de cuidado no sininho 🎉',
+      'Na véspera de voltar: “Amanhã é dia de voltar com força total 💪”',
+      'Sem internet? Tela animada de “você está desconectado”, que volta sozinha quando a conexão retorna',
+      'O modelo de escala agora se chama só “Padrão”',
+    ],
+  },
+  {
+    versao: 'v19–v23',
+    data: '19/12/2026',
+    emoji: '🌙',
+    titulo: 'Modo noturno, menu novo e saldo',
+    resumo: 'O app ficou mais bonito de usar — de dia e de noite.',
+    itens: [
+      'Modo noturno com botão sol/lua, salvo no seu aparelho',
+      'Menu lateral novo, deslizando do canto da tela, com seu perfil',
+      'Saldo de banco de horas no menu: adicione as horas do sistema da empresa e cada banco tirado desconta sozinho',
+      'Dá para adicionar e também descontar horas, com o contador animado',
+      'Exportar suas folgas para o calendário do celular',
+      'Compartilhar sua folga com quem você quiser',
+    ],
+  },
+  {
+    versao: 'v16–v18',
+    data: '18/12/2026',
+    emoji: '🔔',
+    titulo: 'Turmas, mapa e sininho',
+    resumo: 'A gestão ganhou visão da equipe — e você, avisos na hora.',
+    itens: [
+      'Sininho de notificações: quando a gestão agenda um banco para você, o aviso chega aqui e dá para curtir ❤️',
+      'Turmas A, B, C e Adm organizadas no painel da gestão',
+      'Mapa de cobertura: a gestão vê quem está de folga antes de agendar banco, para o turno não ficar descoberto',
+      'Painel do administrador mais rápido e bonito no celular e no computador',
+    ],
+  },
+  {
+    versao: 'v1',
+    data: '17/12/2026',
+    emoji: '☀️',
+    titulo: 'O Escala Fácil nasceu',
+    resumo: 'Sua folga, planejada — sem conta de cabeça.',
+    itens: [
+      'Cadastro com nome, e-mail e senha, e sua escala salva na sua conta',
+      'Modelos prontos de escala e escala personalizada, do seu jeito',
+      'Calendário do mês com trabalho e folga, próxima folga e contagem dos dias',
+      'Marcar banco de horas e eventos tocando no dia',
+      'App instalável na tela inicial do celular, com ícone próprio',
+      'Painel do administrador para acompanhar quem já está usando',
+    ],
+  },
+];
+
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+
+function versaoHTML(v: VersaoApp, indice: number): string {
+  return `<article class="central-versao${v.destaque ? ' destaque' : ''}" style="--central-atraso:${Math.min(indice, 6) * 70}ms">
+    <span class="central-ponto" aria-hidden="true">${v.emoji}</span>
+    <div class="central-cartao">
+      <p class="central-meta"><span class="central-selo">${esc(v.versao)}</span>
+        <span>${esc(v.data)}</span>${v.destaque ? '<span class="central-novo">novidade</span>' : ''}</p>
+      <h3>${esc(v.titulo)}</h3>
+      <p class="central-resumo">${esc(v.resumo)}</p>
+      <ul class="central-itens">
+        ${v.itens.map((item) => `<li>${esc(item)}</li>`).join('')}
+      </ul>
+    </div>
+  </article>`;
+}
+
+/**
+ * Abre a central de atualizações por cima de qualquer tela (inclusive
+ * do sininho). Fecha no ✕, tocando fora ou com Esc, e devolve a
+ * rolagem da página ao fechar.
+ */
+export function abrirCentralAtualizacoes() {
+  document.querySelector('.central-fundo')?.remove();
+  const fundo = document.createElement('div');
+  fundo.className = 'folha-fundo central-fundo';
+  fundo.dataset.versao = VERSAO_CENTRAL;
+  fundo.innerHTML = `<div class="folha central-folha" role="dialog" aria-modal="true"
+      aria-label="Central de atualizações do Escala Fácil">
+    <span class="folha-alca" aria-hidden="true"></span>
+    <button class="folha-fechar" aria-label="Fechar">✕</button>
+    <p class="kicker">✨ Novidades do app</p>
+    <h2 class="folha-titulo central-titulo">Central de <em>atualizações</em></h2>
+    <p class="muted central-intro">Tudo que já chegou ao Escala Fácil, da novidade
+      mais recente até o dia em que ele nasceu. Feito para você se programar
+      para o que mais importa: sua folga. 🌴</p>
+    <div class="central-timeline">
+      ${HISTORICO.map(versaoHTML).join('')}
+    </div>
+    <p class="central-rodape">Projeto elaborado por Geovane Santos ☕<br>
+      <span class="muted">Quando uma versão nova chegar, o sininho avisa você.</span></p>
+    <button class="btn btn-dark detalhe-fechar-btn" type="button" data-fechar>Entendi, obrigado!</button>
+  </div>`;
+  document.body.appendChild(fundo);
+  document.body.classList.add('sem-rolagem');
+  requestAnimationFrame(() => fundo.classList.add('aberta'));
+  const folha = fundo.querySelector<HTMLElement>('.central-folha');
+  if (folha) folha.scrollTop = 0;
+  fundo.querySelector<HTMLButtonElement>('.folha-fechar')?.focus({ preventScroll: true });
+
+  const fechar = () => {
+    fundo.classList.remove('aberta');
+    document.removeEventListener('keydown', aoTeclar);
+    // Só devolve a rolagem se nenhuma outra folha estiver aberta atrás.
+    if (!document.querySelector('.folha-fundo:not(.central-fundo)')) {
+      document.body.classList.remove('sem-rolagem');
+    }
+    window.setTimeout(() => fundo.remove(), 220);
+  };
+  const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', aoTeclar);
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+  fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
+  fundo.querySelector('[data-fechar]')?.addEventListener('click', fechar);
+}

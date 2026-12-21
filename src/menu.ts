@@ -23,6 +23,7 @@ import {
   type MovimentacaoBanco,
 } from './banco';
 import { abrirNotificacoes, contadorNotificacoes } from './notificacoes';
+import { abrirCentralAtualizacoes } from './atualizacoes';
 import { toggleTemaHTML, temaAtual } from './tema';
 import { podeInstalarApp } from './instalar';
 
@@ -75,6 +76,7 @@ const ICONES = {
   exportar: icone('<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M12 13v5M9.8 15.8 12 18l2.2-2.2"/>'),
   instalar: icone('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M12 8v6M9.8 11.8 12 14l2.2-2.2M10.5 18h3"/>'),
   ajuda: icone('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.3 2.4c-.6.25-.9.7-.9 1.4"/><circle cx="12" cy="16.8" r=".4" fill="currentColor"/>'),
+  novidades: icone('<path d="M12 3.5 13.8 9 19.5 10.8 13.8 12.6 12 18 10.2 12.6 4.5 10.8 10.2 9Z"/><path d="M18.6 15.8l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>'),
   painel: icone('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   sair: icone('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>'),
   tema: icone('<path d="M20.4 14.2A8.6 8.6 0 0 1 9.8 3.6a.7.7 0 0 0-.9-.9 10.4 10.4 0 1 0 12.4 12.4.7.7 0 0 0-.9-.9Z"/>'),
@@ -220,6 +222,7 @@ function sidebarHTML(): string {
             <span class="sidebar-item-seta" aria-hidden="true">›</span>
           </button>`
         : ''}
+      ${itemHTML('atualizacoes', ICONES.novidades, 'Novidades do app', 'Central de atualizações e histórico')}
       ${itemHTML('ajuda', ICONES.ajuda, 'Ajuda', 'Como funciona o Escala Fácil')}
       ${ctx.souAdmin ? `
         <p class="sidebar-secao">Gestão</p>
@@ -369,6 +372,10 @@ function fecharMenuEDepois(fn: () => void) {
 function executarAcao(acao: string) {
   if (!ctx) return;
   if (acao === 'ajuda') { abrirAjuda(); return; }
+  if (acao === 'atualizacoes') {
+    fecharMenuEDepois(() => abrirCentralAtualizacoes());
+    return;
+  }
   // Espera a sidebar sair antes de trocar a tela (animação limpa).
   fecharMenuEDepois(() => {
     if (!ctx) return;
@@ -647,6 +654,7 @@ function abrirAjuda() {
       <li><strong>Saldo de banco</strong><span>Adicione as horas que você tem no sistema da empresa. Ao tirar banco — marcado por você ou agendado pela gestão — o app desconta sozinho; se cancelar, as horas voltam. Saldo negativo só avisa, não bloqueia.</span></li>
       <li><strong>Sininho</strong><span>Quando a gestão agenda um banco para você, chega notificação aqui e você pode curtir para confirmar que viu.</span></li>
       <li><strong>Exportar folgas</strong><span>Gera as folgas dos próximos 6 meses para o calendário do celular (Google Agenda, iPhone e outros).</span></li>
+      <li><strong>Novidades do app</strong><span>Quando uma versão nova chega, o sininho avisa uma vez. Tocando no aviso — ou em “Novidades do app” aqui no menu — você vê a linha do tempo de tudo que já mudou.</span></li>
       <li><strong>Tema</strong><span>O botão sol/lua no topo e aqui no menu alterna claro e modo noturno. A escolha fica salva no aparelho.</span></li>
     </ul>
     <button class="btn btn-dark detalhe-fechar-btn" type="button" data-fechar>Entendi</button>

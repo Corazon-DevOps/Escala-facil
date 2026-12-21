@@ -1945,3 +1945,70 @@ body.offline-travado{overflow:hidden}
   .natal-abertura{transition:none}
   .sininho.balancando .sino-icone{animation:none}
 }
+
+/* ---- v32: central de atualizações + aviso de novidades ---- */
+.central-fundo{z-index:90}
+.central-folha{width:min(620px,100%);max-height:94dvh;overscroll-behavior:contain;
+  scroll-behavior:smooth;scrollbar-width:thin}
+.central-titulo{text-transform:none}
+.central-titulo em{font-style:italic;color:var(--accent)}
+.central-intro{max-width:480px}
+.central-timeline{position:relative;display:grid;gap:18px;margin:28px 0 8px;padding-left:8px}
+.central-timeline::before{content:"";position:absolute;left:29px;top:14px;bottom:14px;width:2px;
+  border-radius:2px;background:linear-gradient(180deg,var(--accent),var(--teal) 55%,var(--line))}
+.central-versao{position:relative;display:grid;grid-template-columns:44px 1fr;gap:14px;
+  animation:subir .45s ease both;animation-delay:var(--central-atraso,0ms)}
+.central-ponto{position:relative;z-index:1;width:44px;height:44px;border-radius:50%;
+  display:grid;place-items:center;font-size:20px;background:var(--surface);
+  border:2px solid var(--line);box-shadow:0 8px 20px rgba(60,45,25,.10)}
+.central-versao.destaque .central-ponto{border-color:var(--accent);
+  background:linear-gradient(150deg,#fdf3e2,#f6ddcc);
+  animation:central-pulso 2.4s ease-in-out infinite}
+@keyframes central-pulso{0%,100%{box-shadow:0 0 0 0 rgba(194,78,31,.28)}50%{box-shadow:0 0 0 9px rgba(194,78,31,0)}}
+.central-cartao{background:#fff;border:1px solid var(--line);border-radius:18px;
+  padding:18px 20px;transition:border-color .2s,transform .2s}
+.central-cartao:hover{border-color:var(--accent);transform:translateY(-1px)}
+.central-versao.destaque .central-cartao{border-color:#eec9ae;
+  background:linear-gradient(160deg,#fdf6ec,#fff 58%)}
+.central-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);
+  letter-spacing:.04em;margin-bottom:8px}
+.central-selo{font-weight:700;color:#fff;background:var(--teal);
+  border-radius:999px;padding:3px 10px}
+.central-versao.destaque .central-selo{background:var(--accent)}
+.central-novo{font-weight:700;text-transform:uppercase;color:var(--accent)}
+.central-cartao h3{font-family:Fraunces,Georgia,serif;font-weight:600;
+  font-size:23px;line-height:1.15;letter-spacing:-.01em}
+.central-resumo{color:var(--muted);margin-top:5px;font-size:15px}
+.central-itens{list-style:none;padding:0;margin-top:13px;display:grid;gap:8px}
+.central-itens li{position:relative;padding-left:22px;font-size:14.5px;line-height:1.5}
+.central-itens li::before{content:"✓";position:absolute;left:0;top:0;
+  font-weight:700;color:var(--teal)}
+.central-rodape{text-align:center;margin:26px 0 18px;font-size:14.5px;line-height:1.6}
+.notif-item.novidades{cursor:pointer}
+.notif-item.novidades:hover{border-color:var(--accent)}
+.notif-item.novidades:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.notif-ver-novidades{margin-top:8px;font-weight:700;font-size:14px;color:var(--accent)}
+:root[data-tema="escuro"] .central-cartao{background:var(--elevado)}
+:root[data-tema="escuro"] .central-versao.destaque .central-cartao{
+  background:linear-gradient(160deg,var(--fundo-quente),var(--elevado) 58%);
+  border-color:#6b4423}
+:root[data-tema="escuro"] .central-ponto{background:var(--elevado)}
+:root[data-tema="escuro"] .central-versao.destaque .central-ponto{
+  background:linear-gradient(150deg,#3a2417,#2a1d12)}
+:root[data-tema="escuro"] .central-selo{color:#07120f;background:var(--teal)}
+:root[data-tema="escuro"] .central-versao.destaque .central-selo{background:var(--areia)}
+@media(max-width:560px){
+  .central-timeline{padding-left:0;gap:14px}
+  .central-timeline::before{left:19px}
+  .central-versao{grid-template-columns:40px 1fr;gap:11px}
+  .central-ponto{width:40px;height:40px;font-size:18px}
+  .central-cartao{padding:15px 16px;border-radius:16px}
+  .central-cartao h3{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){
+  .central-folha{scroll-behavior:auto}
+  .central-versao,.central-versao.destaque .central-ponto{animation:none}
+  .central-cartao{transition:none}
+  .central-cartao:hover{transform:none}
+}

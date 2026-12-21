@@ -22,12 +22,13 @@
 import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
+import { AVISO_NOVIDADES, VERSAO_ATUAL, abrirCentralAtualizacoes } from './atualizacoes';
 
-const VERSAO = 'sininho-v29-balancando';
+const VERSAO = 'sininho-v32-novidades';
 
 interface Notificacao {
   id: string;
-  tipo: 'banco_agendado' | 'banco_cancelado' | 'folga_chegou' | 'feriado_semana';
+  tipo: 'banco_agendado' | 'banco_cancelado' | 'folga_chegou' | 'feriado_semana' | 'novidades_app';
   titulo: string;
   corpo: string;
   data_evento: string | null;
@@ -83,7 +84,7 @@ function carregarLocais() {
     const bruto = localStorage.getItem(chaveLocais(usuarioId));
     const parsed = bruto ? (JSON.parse(bruto) as Notificacao[]) : [];
     if (Array.isArray(parsed)) {
-      listaLocal = parsed.filter((n) => n && (n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana') && typeof n.id === 'string');
+      listaLocal = parsed.filter((n) => n && (n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana' || n.tipo === 'novidades_app') && typeof n.id === 'string');
     }
   } catch { /* aparelho sem storage: sininho segue só com o servidor */ }
 }
@@ -96,13 +97,15 @@ function salvarLocais() {
 }
 
 function mesclar() {
+  const chaveDedupe = (n: Notificacao) =>
+    n.tipo === 'novidades_app' ? `${n.tipo}:${n.titulo}` : `${n.tipo}:${n.data_evento}`;
   const noServidor = new Set(
     listaServidor
-      .filter((n) => n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana')
-      .map((n) => `${n.tipo}:${n.data_evento}`),
+      .filter((n) => n.tipo === 'folga_chegou' || n.tipo === 'feriado_semana' || n.tipo === 'novidades_app')
+      .map(chaveDedupe),
   );
   const locaisVivos = listaLocal.filter(
-    (n) => !noServidor.has(`${n.tipo}:${n.data_evento}`) && !idsLimpos.has(n.id),
+    (n) => !noServidor.has(chaveDedupe(n)) && !idsLimpos.has(n.id),
   );
   if (locaisVivos.length !== listaLocal.length) {
     listaLocal = locaisVivos;
@@ -203,7 +206,7 @@ async function buscar() {
   }
 }
 
-export function iniciarNotificacoes(session: Session) {
+export function iniciarNotificacoes(session: Session): Promise<void> {
   const mesmoUsuario = usuarioId === session.user.id;
   usuarioId = session.user.id;
   if (!mesmoUsuario) {
@@ -227,7 +230,7 @@ export function iniciarNotificacoes(session: Session) {
       if (document.visibilityState === 'visible') void buscar();
     }, 60_000);
   }
-  void buscar();
+  return buscar();
 }
 
 export function pararNotificacoes() {
@@ -362,6 +365,63 @@ function mostrarNotificacaoSistema(titulo: string, corpo: string) {
 }
 
 /**
+ * Novidades do app (v32): aviso para TODOS os usuários quando uma
+ * versão nova entra, uma única vez por versão. Nasce local na hora
+ * (sininho balança já na primeira abertura após a atualização) e
+ * grava no banco pela RPC registrar_novidades_app, que registra a
+ * versão como "já avisada" — limpar a caixa não faz o aviso voltar.
+ * Sem a migração v32, a marca fica neste aparelho e o aviso também
+ * não se repete aqui. Tocar no aviso abre a central de atualizações.
+ */
+export async function notificarNovidadesApp() {
+  if (!usuarioId) return;
+  const idLocal = `local:novidades:${VERSAO_ATUAL}`;
+  const chaveVista = `escala-facil:novidades-vista:${usuarioId}:${VERSAO_ATUAL}`;
+  let jaVistaNesteAparelho = false;
+  try { jaVistaNesteAparelho = localStorage.getItem(chaveVista) === '1'; } catch { /* sem storage */ }
+  const jaExiste =
+    jaVistaNesteAparelho ||
+    idsLimpos.has(idLocal) ||
+    listaLocal.some((n) => n.id === idLocal) ||
+    listaServidor.some((n) => n.tipo === 'novidades_app' && n.titulo === AVISO_NOVIDADES.titulo);
+  if (jaExiste) return;
+  try { localStorage.setItem(chaveVista, '1'); } catch { /* idem */ }
+  listaLocal = [
+    {
+      id: idLocal,
+      tipo: 'novidades_app',
+      titulo: AVISO_NOVIDADES.titulo,
+      corpo: AVISO_NOVIDADES.corpo,
+      data_evento: null,
+      lida: false,
+      curtida: false,
+      criado_em: new Date().toISOString(),
+    },
+    ...listaLocal,
+  ];
+  salvarLocais();
+  mesclar();
+  disponivel = true;
+  naoLidasAntes = naoLidas();
+  atualizarSino();
+  if (!supabase) return;
+  const { error } = await consultar(
+    (signal) => supabase!
+      .rpc('registrar_novidades_app', {
+        p_versao: VERSAO_ATUAL,
+        p_titulo: AVISO_NOVIDADES.titulo,
+        p_corpo: AVISO_NOVIDADES.corpo,
+      })
+      .retry(false)
+      .abortSignal(signal),
+    8_000,
+    'registrar_novidades_app',
+  );
+  if (!error) void buscar(); // servidor devolve o item e o local sai de cena
+  // Com erro (migração faltando/rede), o item local já está no sininho.
+}
+
+/**
  * Limpar a caixa (v26): apaga as notificações do próprio usuário.
  * Com a migração v26, a RPC apaga no banco de verdade. Sem ela, os
  * itens somem deste aparelho (lista de limpas) e não voltam na busca.
@@ -399,7 +459,7 @@ async function limparCaixa(fundo: HTMLElement) {
 function vaziaHTML(): string {
   return `<div class="notif-vazia">${SINO}
     <p><strong>Nenhuma notificação por aqui</strong></p>
-    <p class="muted">Quando a gestão agendar um banco de horas, sua folga chegar 🌴 ou houver feriado na semana 📅, o aviso aparece aqui.</p>
+    <p class="muted">Quando a gestão agendar um banco de horas, sua folga chegar 🌴, houver feriado na semana 📅 ou uma versão nova do app ✨, o aviso aparece aqui.</p>
   </div>`;
 }
 
@@ -428,13 +488,16 @@ function dataEventoBonita(iso: string | null): string {
 
 function itemHTML(n: Notificacao): string {
   const cancelado = n.tipo === 'banco_cancelado';
-  const icone = cancelado ? '✕' : n.tipo === 'folga_chegou' ? '🌴' : n.tipo === 'feriado_semana' ? '📅' : '⏱️';
-  return `<article class="notif-item ${n.lida ? '' : 'nao-lida'}" data-notif="${n.id}">
+  const icone = cancelado ? '✕' : n.tipo === 'folga_chegou' ? '🌴' : n.tipo === 'feriado_semana' ? '📅' : n.tipo === 'novidades_app' ? '✨' : '⏱️';
+  const novidades = n.tipo === 'novidades_app';
+  return `<article class="notif-item ${n.lida ? '' : 'nao-lida'}${novidades ? ' novidades' : ''}" data-notif="${n.id}"
+    ${novidades ? 'data-abrir-central role="button" tabindex="0" aria-label="Abrir a central de atualizações"' : ''}>
     <span class="notif-icone ${cancelado ? 'cancelado' : ''}" aria-hidden="true">${icone}</span>
     <div class="notif-texto">
       <p class="notif-titulo">${esc(n.titulo)}</p>
       <p class="notif-corpo">${esc(n.corpo)}</p>
       <p class="notif-meta">${n.data_evento ? `${esc(dataEventoBonita(n.data_evento))} · ` : ''}${esc(tempoRelativo(n.criado_em))}</p>
+      ${novidades ? '<p class="notif-ver-novidades">Ver todas as novidades <span aria-hidden="true">›</span></p>' : ''}
     </div>
     ${n.lida ? '' : '<span class="notif-ponto" aria-label="não lida"></span>'}
     <button type="button" class="notif-curtir ${n.curtida ? 'curtida' : ''}" data-curtir="${n.id}"
@@ -485,7 +548,16 @@ export function abrirNotificacoes() {
   document.addEventListener('keydown', aoTeclar);
 
   fundo.querySelectorAll<HTMLButtonElement>('[data-curtir]').forEach((btn) =>
-    btn.addEventListener('click', () => { void alternarCurtida(btn); }));
+    btn.addEventListener('click', (e) => { e.stopPropagation(); void alternarCurtida(btn); }));
+
+  // Aviso de novidades: tocar abre a central de atualizações (v32).
+  fundo.querySelectorAll<HTMLElement>('[data-abrir-central]').forEach((item) => {
+    const abrir = () => abrirCentralAtualizacoes();
+    item.addEventListener('click', abrir);
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); }
+    });
+  });
 
   const btnLimpar = fundo.querySelector<HTMLButtonElement>('[data-limpar]');
   const confirmar = fundo.querySelector<HTMLElement>('[data-confirmar]');
