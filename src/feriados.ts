@@ -9,7 +9,7 @@
 
 import { hoje, isoDe, somarDias, formatarCompleto, type DiaInfo } from './escala';
 
-export const VERSAO_FERIADOS = 'feriados-v27-modal-topo';
+export const VERSAO_FERIADOS = 'feriados-v28-aviso-conselhos';
 
 export interface Feriado {
   id: string;
@@ -53,84 +53,84 @@ const DEFINICOES: Definicao[] = [
     icone: '🎆', particula: '✦', animacao: 'brilha', acento: '#f2c078',
     gradiente: 'linear-gradient(150deg,#101d42,#1d3a7a 55%,#7a3a8c)',
     significado: 'O primeiro dia do ano, celebrado no mundo inteiro como o começo de um novo ciclo — no Brasil, feriado nacional desde 1935.',
-    dica: 'Virada costuma lotar estrada e mercado: se cair na sua folga, programe a ceia e o deslocamento com antecedência.',
+    dica: 'Se for brindar, não dirija depois: combine carona ou aplicativo antes da festa. Durma bem antes do primeiro turno do ano — começar o ciclo descansado faz diferença. 🎆',
   },
   {
     id: 'carnaval', nome: 'Carnaval', tipo: 'facultativo', pascoa: -47,
     icone: '🎭', particula: '🎊', animacao: 'cai', acento: '#ffb03a',
     gradiente: 'linear-gradient(150deg,#5b1160,#a4137c 55%,#e8542f)',
     significado: 'A terça-feira de Carnaval é ponto facultativo nacional — na prática, muita empresa para e a folia toma as ruas do país.',
-    dica: 'Bloco, viagem ou descanso: seja qual for o plano, o transporte fica cheio. Confira se a sua empresa para nesse dia.',
+    dica: 'Sol, multidão e pouca água derrubam qualquer um: hidrate-se, use protetor e coma antes de sair. E se beber, nada de dirigir — volte de aplicativo ou com quem não bebeu. 🎭',
   },
   {
     id: 'sexta-santa', nome: 'Sexta-feira Santa', tipo: 'nacional', pascoa: -2,
     icone: '🕊️', particula: '✦', animacao: 'flutua', acento: '#d9c8a9',
     gradiente: 'linear-gradient(150deg,#2b2118,#57402a 60%,#8a6a44)',
     significado: 'Dia de recolhimento para os cristãos, que lembram a crucificação de Jesus. É feriado nacional e antecede o Domingo de Páscoa.',
-    dica: 'Muita gente viaja para a casa da família nesse fim de semana — se for o seu caso, saia fora do horário de pico.',
+    dica: 'Estrada cheia pede paciência: saia sem pressa, pare para descansar a cada duas horas e respeite os limites de velocidade. Chegar bem vale mais que chegar cedo. 🕊️',
   },
   {
     id: 'tiradentes', nome: 'Tiradentes', tipo: 'nacional', fixa: [4, 21],
     icone: '⚖️', particula: '✦', animacao: 'flutua', acento: '#9fd8c9',
     gradiente: 'linear-gradient(150deg,#0c2e2a,#14665a 60%,#2e8b74)',
     significado: 'Homenagem a Joaquim José da Silva Xavier, o Tiradentes, mártir da Inconfidência Mineira, executado em 21 de abril de 1792.',
-    dica: 'Quando cai perto do fim de semana, vira feriadão — vale olhar a escala e planejar uma escapada.',
+    dica: 'Aproveite para cuidar da saúde: exame atrasado, caminhada ou só um dia sem tela. Pequenas pausas evitam o cansaço acumulado virar doença. ⚖️',
   },
   {
     id: 'dia-do-trabalho', nome: 'Dia do Trabalhador', tipo: 'nacional', fixa: [5, 1],
     icone: '💪', particula: '✦', animacao: 'brilha', acento: '#ffb03a',
     gradiente: 'linear-gradient(150deg,#4a1408,#9c3410 60%,#e86a2f)',
     significado: 'Celebrado em dezenas de países em memória das lutas por jornada justa e direitos de quem trabalha — como você.',
-    dica: 'Se cair em dia de trabalho na sua escala, confira com a gestão como fica a compensação ou o banco de horas.',
+    dica: 'Seu corpo é sua ferramenta de trabalho: alongue-se, hidrate-se durante o turno e não pule refeições. Cuidar de você também é direito de quem trabalha. 💪',
   },
   {
     id: 'corpus-christi', nome: 'Corpus Christi', tipo: 'facultativo', pascoa: 60,
     icone: '🌾', particula: '✦', animacao: 'flutua', acento: '#f2d492',
     gradiente: 'linear-gradient(150deg,#3a2a08,#8a6414 60%,#c99a2e)',
     significado: 'Celebração católica do Corpo de Cristo, famosa pelos tapetes coloridos de serragem nas ruas. É ponto facultativo nacional.',
-    dica: 'Cai sempre numa quinta-feira: se a empresa emendar a sexta, o descanso pode virar quatro dias.',
+    dica: 'Tapetes de serragem atraem multidão e ruas fechadas: se for sair, vá a pé ou de transporte público e leve água. Idosos e crianças pedem sombra e pausa. 🌾',
   },
   {
     id: 'independencia', nome: 'Independência do Brasil', tipo: 'nacional', fixa: [9, 7],
     icone: '🇧🇷', particula: '✦', animacao: 'brilha', acento: '#7fe0a8',
     gradiente: 'linear-gradient(150deg,#06301e,#0c6b3c 55%,#b8912a)',
     significado: 'Em 7 de setembro de 1822, às margens do Ipiranga, foi proclamada a independência do Brasil de Portugal.',
-    dica: 'Desfiles e ruas fechadas nas capitais: se for trabalhar, planeje o trajeto com folga.',
+    dica: 'Desfile e aglomeração pedem atenção com crianças e pertences. Se for trabalhar, saia mais cedo e planeje o trajeto para não correr no trânsito. 🇧🇷',
   },
   {
     id: 'aparecida', nome: 'Nossa Senhora Aparecida', tipo: 'nacional', fixa: [10, 12],
     icone: '🙏', particula: '✦', animacao: 'flutua', acento: '#a9c8f2',
     gradiente: 'linear-gradient(150deg,#12264d,#24509e 60%,#5b84c9)',
     significado: 'Dia da padroeira do Brasil, cuja imagem foi encontrada por pescadores no rio Paraíba do Sul em 1717. Também é o Dia das Crianças.',
-    dica: 'Estradas para Aparecida (SP) ficam cheias de romeiros — e lojas de brinquedo, de pais. Programe-se.',
+    dica: 'Romeiros a pé na estrada exigem cuidado redobrado de quem dirige: reduza perto dos grupos e nunca use o celular ao volante. 🙏',
   },
   {
     id: 'finados', nome: 'Dia de Finados', tipo: 'nacional', fixa: [11, 2],
     icone: '🕯️', particula: '✦', animacao: 'flutua', acento: '#c9b896',
     gradiente: 'linear-gradient(160deg,#050505,#141210 60%,#262019)',
     significado: 'Dia de lembrar com carinho quem já partiu: visitar o cemitério, levar flores, acender uma vela e guardar um momento de silêncio e saudade.',
-    dica: 'Cemitérios e floriculturas ficam cheios pela manhã. Se for visitar alguém, ir cedo deixa o momento mais tranquilo.',
+    dica: 'Dia de saudade: vá com calma, leve água e protetor solar para o cemitério. Na estrada, respeito e paciência — muita gente está dirigindo emocionada. 🕯️',
   },
   {
     id: 'proclamacao', nome: 'Proclamação da República', tipo: 'nacional', fixa: [11, 15],
     icone: '🏛️', particula: '✦', animacao: 'flutua', acento: '#9fd8c9',
     gradiente: 'linear-gradient(150deg,#0a2a3a,#14607a 60%,#2e8ba0)',
     significado: 'Em 15 de novembro de 1889, o Brasil deixou de ser monarquia e virou República, com Marechal Deodoro como primeiro presidente.',
-    dica: 'Novembro tem três feriados: olhe o mês inteiro na escala antes de marcar compromissos.',
+    dica: 'Use o respiro para organizar a vida: contas, documentos e sono em dia. Mente tranquila também é segurança no turno seguinte. 🏛️',
   },
   {
     id: 'consciencia-negra', nome: 'Consciência Negra', tipo: 'nacional', fixa: [11, 20],
     icone: '✊🏿', particula: '✦', animacao: 'brilha', acento: '#f2c078',
     gradiente: 'linear-gradient(150deg,#160d08,#4a2410 55%,#8a5a1e)',
     significado: 'Dia de reflexão sobre a luta e a cultura negra no Brasil, na data da morte de Zumbi dos Palmares (1695). Feriado nacional desde 2024.',
-    dica: 'Muitas cidades têm programação cultural e atos públicos — vale conferir a agenda da sua região.',
+    dica: 'Respeito se pratica todo dia: ouça, aprenda e não tolere piada ou tratamento desigual no trabalho. Ambiente seguro é para todo mundo. ✊🏿',
   },
   {
     id: 'natal', nome: 'Natal', tipo: 'nacional', fixa: [12, 25],
     icone: '🎄', particula: '❄', animacao: 'cai', acento: '#ffd98a',
     gradiente: 'linear-gradient(155deg,#0a2e1c,#14532d 55%,#7a1f1f)',
     significado: 'Celebração do nascimento de Jesus, marcada por ceia em família, troca de presentes e o clima de fim de ano em todo o país.',
-    dica: 'Se cair na sua folga, aproveite com a família. Se for trabalho, combine a ceia no dia 24 e confira o banco de horas com a gestão.',
+    dica: 'Ceia boa é ceia com todo mundo bem: se beber, não dirija — e lembre que a companhia costuma fazer bafômetro na volta ao trabalho. Cuide de si, da família e descanse de verdade. 🎄',
   },
 ];
 
@@ -174,11 +174,15 @@ export function feriadoNaData(data: Date): Feriado | null {
   return feriadosDoAno(data.getFullYear()).find((f) => f.iso === iso) ?? null;
 }
 
-/** Feriados de hoje até o domingo desta semana (para o aviso semanal). */
-export function feriadosRestantesDaSemana(base: Date = hoje()): Feriado[] {
-  const diaSemana = base.getDay(); // 0=domingo
-  const ateDomingo = diaSemana === 0 ? 0 : 7 - diaSemana;
-  const fim = somarDias(base, ateDomingo);
+/**
+ * Feriados de hoje até daqui a 7 dias (para o aviso no sininho).
+ * Antes a janela ia "até o domingo desta semana": num domingo ela
+ * colapsava para o próprio dia e um feriado na sexta seguinte (ex.:
+ * Natal 25/12 visto no domingo 20/12) nunca gerava aviso. Com 7 dias
+ * corridos, o aviso nasce uma semana antes, caia em que dia cair.
+ */
+export function feriadosNosProximosDias(base: Date = hoje(), dias = 7): Feriado[] {
+  const fim = somarDias(base, dias);
   const anos = new Set([base.getFullYear(), fim.getFullYear()]);
   return [...anos]
     .flatMap((ano) => feriadosDoAno(ano))
@@ -228,9 +232,9 @@ export function abrirModalFeriado(
       ? 'Na sua escala, cai em dia de trabalho'
       : 'Na sua escala, cai na sua folga ☀️';
   const impacto = temBanco
-    ? 'Feriado com banco marcado: descanso garantido. Só confirme se está tudo certo com a gestão.'
+    ? 'Feriado com descanso marcado: aproveite sem culpa, recarregue as energias e volte renovado.'
     : info.trabalhando
-      ? 'Você trabalha neste feriado. Vale conferir com a gestão como fica a compensação ou o banco de horas — e, se quiser, marcar um banco aqui pelo app.'
+      ? 'Você trabalha neste feriado. Cuide do sono na véspera, alimente-se bem antes do turno e reserve um momento seu depois — seu corpo agradece.'
       : 'Feriado dentro da folga: descanso em dobro. Aproveite para programar algo bom com quem você ama.';
   const diaSemana = feriado.data.getDay();
   const pertoFimSemana = diaSemana === 1 || diaSemana === 5 || diaSemana === 0 || diaSemana === 6;
@@ -257,7 +261,7 @@ export function abrirModalFeriado(
       <p class="feriado-texto"><strong class="feriado-rotulo">O que é</strong>${esc(feriado.significado)}</p>
       <p class="feriado-texto"><strong class="feriado-rotulo">Para sua rotina</strong>${esc(emenda)}</p>
       <p class="feriado-texto">${esc(impacto)}</p>
-      <p class="feriado-dica"><strong>Para se programar:</strong> ${esc(feriado.dica)}</p>
+      <p class="feriado-dica"><strong>Cuide-se:</strong> ${esc(feriado.dica)}</p>
       <div class="acoes folha-acoes feriado-acoes">
         <button type="button" class="btn btn-ghost" data-feriado-fechar>Fechar</button>
         <button type="button" class="btn btn-dark" data-feriado-dia>Ver o dia e marcar</button>

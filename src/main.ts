@@ -25,7 +25,7 @@ import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
 import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou, notificarFeriadoSemana } from './notificacoes';
-import { feriadoNaData, feriadosRestantesDaSemana, abrirModalFeriado } from './feriados';
+import { feriadoNaData, feriadosNosProximosDias, abrirModalFeriado } from './feriados';
 import { ligarContagem, turnoEfetivo, salvarTurnoLocal, type Turno } from './contagem';
 import { iniciarTema, toggleTemaHTML } from './tema';
 import { iniciarOffline, mostrarDesconectado, ehErroDeRede, mensagemAmigavel } from './offline';
@@ -1175,14 +1175,14 @@ function telaResultado(session: Session, escala: Escala) {
 
   // Feriado na semana (v26): aviso no sininho uma vez por feriado,
   // dizendo se cai em trabalho ou folga, para a pessoa se programar.
-  for (const feriado of feriadosRestantesDaSemana()) {
+  for (const feriado of feriadosNosProximosDias()) {
     const infoFeriado = infoDoDia(escala, feriado.data);
     const diaSemana = feriado.data.toLocaleDateString('pt-BR', { weekday: 'long' });
     const quando = feriado.iso === isoDe(hoje())
       ? 'hoje'
       : `${diaSemana}, ${formatarDia(feriado.data)}`;
     void notificarFeriadoSemana({
-      titulo: `${feriado.icone} Feriado esta semana: ${feriado.nome}`,
+      titulo: `${feriado.icone} Feriado chegando: ${feriado.nome}`,
       corpo: `${quando.charAt(0).toUpperCase() + quando.slice(1)} — na sua escala cai em ${
         infoFeriado.trabalhando ? 'dia de trabalho' : 'sua folga ☀️'
       }. Toque no dia ${feriado.data.getDate()} do calendário para ver os detalhes e se programar.`,

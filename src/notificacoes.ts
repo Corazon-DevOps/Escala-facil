@@ -23,7 +23,7 @@ import { supabase } from './supabase';
 import { consultar, ehMigracaoFaltando } from './consultar';
 import type { Session } from '@supabase/supabase-js';
 
-const VERSAO = 'sininho-v26-feriado-limpar';
+const VERSAO = 'sininho-v28-feriado-chegando';
 
 interface Notificacao {
   id: string;
