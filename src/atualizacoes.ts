@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v39-atualizacoes';
-export const VERSAO_ATUAL = 'v39';
+export const VERSAO_CENTRAL = 'central-v40-atualizacoes';
+export const VERSAO_ATUAL = 'v40';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O painel do tempo foi refeito do zero, como app top de clima: de ' +
-    'tarde o sol desce e o céu esquenta, no pôr do sol ele encosta no ' +
-    'horizonte, de noite tem lua e estrelas e, chovendo, a chuva cai ' +
-    'na tela. Vento, umidade e UV seguem no botão + detalhes.',
+    'O tempo voltou ao visual que você aprovou: faixa compacta no ' +
+    'calendário com a temperatura de agora, e os detalhes completos ' +
+    'só ao tocar nela. Tempo em tempo real, localização e alerta de ' +
+    'hidratação no calor continuam como estavam.',
 };
 
 interface VersaoApp {
@@ -36,46 +36,18 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
-    versao: 'v39',
+    versao: 'v40',
     data: '26/12/2026',
-    emoji: '🌇',
-    titulo: 'Tempo refeito: o céu muda com a hora',
-    resumo: 'Painel do clima novo, com cena viva de verdade.',
+    emoji: '🌦️',
+    titulo: 'Tempo de volta ao visual aprovado',
+    resumo: 'Faixa compacta no calendário; detalhes completos só ao tocar.',
     itens: [
-      'De tarde, o sol desce no céu e as cores esquentam; no pôr do sol, ele encosta no horizonte com céu laranja e rosa',
-      'De noite, o painel vira noite de verdade: céu escuro, lua e estrelas piscando',
-      'Chovendo? A chuva cai na tela em camadas, com névoa — e na chuva forte até relâmpago tem',
-      'Visual limpo de app top de clima: temperatura elegante, vidro fosco e horários deslizando com o dedo',
-      'Vento, umidade, índice UV, pressão e nascer/pôr do sol continuam ocultos no botão + detalhes',
+      'O cartão do tempo voltou a ser a faixa compacta e minimalista: cidade, temperatura de agora, sensação e chance de chuva, sem ocupar a tela',
+      'Tocou na faixa: abrem os detalhes — próximas horas, umidade, vento, índice UV, nascer e pôr do sol',
+      'Botões de usar minha localização e trocar cidade ficam dentro dos detalhes',
+      'Tempo em tempo real, alerta de hidratação no calor e tempo do dia clicado continuam como estavam',
     ],
     destaque: true,
-  },
-  {
-    versao: 'v38',
-    data: '26/12/2026',
-    emoji: '🌤️',
-    titulo: 'Tempo avançado: céu vivo e + detalhes',
-    resumo: 'Visual novo do clima, com o técnico escondido atrás de um botão.',
-    itens: [
-      'Céu vivo conforme o clima e a hora: sol ou lua com brilho, nuvens em camadas, chuva animada e estrelas à noite',
-      'Temperatura gigante e elegante, com a faixa da mínima até a máxima do dia e onde você está nela agora',
-      'Próximas horas em curva: os horários quentes sobem, os frios descem, deslizando com o dedo',
-      'Próximos dias com barra de mínima e máxima, pra comparar a semana de relance',
-      'Vento, umidade, índice UV, pressão e nascer/pôr do sol ficam ocultos: toque em + detalhes para ver, toque de novo para recolher',
-    ],
-  },
-  {
-    versao: 'v37',
-    data: '26/12/2026',
-    emoji: '☀️',
-    titulo: 'Tempo sofisticado, horários deslizando',
-    resumo: 'Detalhes do tempo refinados: abertura suave e rolagem com o dedo.',
-    itens: [
-      'Tocou na faixa do tempo: os detalhes abrem e fecham suaves, sem aquele tranco',
-      'Céu conforme o clima, temperatura elegante e cards translúcidos com respiro de verdade, em qualquer tamanho de tela',
-      'Próximas horas deslizam com o dedo pelas próximas 24 horas, com ícone e graus de cada horário',
-      'Previsão dos próximos dias na lista, e tudo que já tinha continua: tempo real, localização, alerta de hidratação e tempo do dia clicado',
-    ],
   },
   {
     versao: 'v36',

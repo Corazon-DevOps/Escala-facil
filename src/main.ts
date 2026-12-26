@@ -38,7 +38,7 @@ import {
   iniciarBanco, pararBanco, carregarBanco, estadoBanco,
   formatarMinutos, lerHoras,
 } from './banco';
-import { iniciarTempo, aplicarTempoNoCalendario, cartaoTempoDoDia, ligarTempoDoDia } from './tempo';
+import { iniciarTempo, aplicarTempoNoCalendario, cartaoTempoDoDia } from './tempo';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -1241,7 +1241,6 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
     </form>
   </div>`;
   document.body.appendChild(fundo);
-  ligarTempoDoDia(fundo); // v38: '+ detalhes' do tempo do dia
   requestAnimationFrame(() => fundo.classList.add('aberta'));
 
   const fechar = () => {
