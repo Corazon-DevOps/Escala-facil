@@ -1138,7 +1138,7 @@ function telaResultado(session: Session, escala: Escala) {
         data-dia="${dia}" data-iso="${isoDe(data)}"${feriado ? ` data-feriado="${feriado.id}" title="${esc(feriado.nome)}"` : ''} aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${feriado ? `, feriado: ${esc(feriado.nome)}` : ''}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${feriado ? `<span class="cal-feriado" aria-hidden="true">${feriado.icone}</span>` : i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}<span class="cal-tempo" aria-hidden="true"></span></button>`;
     }
     calEl.innerHTML = html;
-    aplicarTempoNoCalendario(); // v33: mini previsão nos dias alcançados
+    aplicarTempoNoCalendario(); // v34: mini previsão nos dias alcançados
     calEl.querySelectorAll<HTMLButtonElement>('.cal-dia').forEach((b) =>
       b.addEventListener('click', () => {
         calEl.querySelectorAll('.cal-dia.selecionado').forEach((x) => x.classList.remove('selecionado'));
@@ -1177,7 +1177,7 @@ function telaResultado(session: Session, escala: Escala) {
   desenhar();
   mostrarDetalhe(hoje());
   void carregarMarcacoes(session.user.id).then(() => desenhar());
-  // Previsão do tempo (v33): aditiva — se falhar, some sem quebrar nada.
+  // Previsão do tempo (v34): cartão sempre visível, com localização.
   void iniciarTempo(isoDe(hoje()));
 
   // Feriado na semana (v26): aviso no sininho uma vez por feriado,

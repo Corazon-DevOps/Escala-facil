@@ -1,14 +1,19 @@
-// Previsão do tempo na folga (v33) — módulo aditivo e isolado.
+// Previsão do tempo na folga (v33, corrigida na v34) — módulo aditivo.
 //
-// Nada aqui pode quebrar o app: se a rede falhar, a API mudar ou o
-// aparelho estiver offline, os espaços do tempo simplesmente somem e
-// calendário/folgas seguem como sempre foram. Sem GPS: só a cidade
-// escolhida (padrão Nova Iguaçu, trocável), guardada neste aparelho.
+// v34: a v33 sumia em silêncio no aparelho do Geovane porque a CSP do
+// site bloqueava as APIs de clima (connect-src sem open-meteo/met.no)
+// e a Permissions-Policy desligava a geolocalização. Corrigido no
+// vercel.json. Agora o cartão SEMPRE aparece: carregando, com o tempo,
+// ou com erro + tentar de novo — nunca um espaço vazio sem explicação.
+// Botão "usar minha localização" (pedido dele): pede a permissão só no
+// toque, guarda só a cidade/coordenada arredondada neste aparelho e
+// mantém a troca manual de cidade como alternativa. Se a rede falhar,
+// calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v33-previsao-folga';
+export const VERSAO_TEMPO = 'tempo-v34-localizacao';
 
-interface Cidade { nome: string; uf: string; lat: number; lon: number }
+interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
   iso: string;
   codigo: number;
@@ -255,21 +260,77 @@ function preencherFolgas() {
   });
 }
 
-function cartaoHoje(cidade: Cidade, hojeDia: DiaTempo | undefined): string {
-  if (!hojeDia) return '';
-  const clima = climaDe(hojeDia.codigo);
+// Ações do cartão, sempre presentes: usar minha localização (permissão
+// só no toque) e trocar a cidade manualmente. O formulário de busca
+// fica escondido até tocar em "trocar cidade".
+function acoesCartao(cidade: Cidade): string {
+  const rotuloLocal = cidade.fonte === 'gps' ? '📍 atualizar minha localização' : '📍 usar minha localização';
+  return `
+    <span class="tempo-acoes">
+      <button type="button" class="tempo-localizar" data-tempo-localizar>${rotuloLocal}</button>
+      <button type="button" class="tempo-trocar" data-tempo-trocar
+        aria-label="Trocar a cidade da previsão">trocar cidade</button>
+    </span>
+    <p class="tempo-status" data-tempo-status role="alert" hidden></p>
+    <form class="tempo-busca" data-tempo-busca hidden>
+      <label>Qual é a sua cidade?
+        <input type="text" name="cidade" autocomplete="off" placeholder="Ex.: Nova Iguaçu" maxlength="60" />
+      </label>
+      <div class="tempo-busca-resultados" data-tempo-resultados></div>
+      <p class="tempo-busca-erro" data-tempo-erro role="alert" hidden></p>
+    </form>`;
+}
+
+function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean): string {
+  const clima = climaDe(dia.codigo);
+  const onde = cidade.fonte === 'gps' ? `📍 ${esc(cidade.nome)}` : esc(cidade.nome);
   return `
   <div class="tempo-cartao tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}" role="status"
-    aria-label="Previsão de hoje em ${esc(cidade.nome)}: ${ROTULO[clima]}, ${hojeDia.min} a ${hojeDia.max} graus, chance de chuva ${hojeDia.chuva} por cento">
+    aria-label="Previsão de hoje em ${esc(cidade.nome)}: ${ROTULO[clima]}, ${dia.min} a ${dia.max} graus, chance de chuva ${dia.chuva} por cento">
     <span class="tempo-cartao-icone">${iconeTempo(clima, true)}</span>
     <span class="tempo-cartao-meio">
-      <small>${esc(cidade.nome)}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · hoje</small>
-      <strong>${hojeDia.max}° <em>${ROTULO[clima]}</em></strong>
-      <small class="tempo-cartao-min">mínima de ${hojeDia.min}°</small>
+      <small>${onde}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · ${ehHoje ? 'hoje' : 'próximo dia'}</small>
+      <strong>${dia.max}° <em>${ROTULO[clima]}</em></strong>
+      <small class="tempo-cartao-min">mínima de ${dia.min}°</small>
     </span>
-    <span class="tempo-cartao-chuva"><small>chuva</small><strong>${hojeDia.chuva}%</strong></span>
-    <button type="button" class="tempo-trocar" data-tempo-trocar
-      aria-label="Trocar a cidade da previsão">trocar cidade</button>
+    <span class="tempo-cartao-chuva"><small>chuva</small><strong>${dia.chuva}%</strong></span>
+    ${acoesCartao(cidade)}
+  </div>`;
+}
+
+// O cartão nasce na tela na hora (carregando), antes de qualquer rede:
+// a melhoria nunca mais fica invisível esperando a API responder.
+function cartaoCarregando(cidade: Cidade): string {
+  return `
+  <div class="tempo-cartao tempo-fundo-sol-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
+    aria-label="Buscando a previsão do tempo">
+    <span class="tempo-cartao-icone">${iconeTempo('sol-nuvem', true)}</span>
+    <span class="tempo-cartao-meio">
+      <small>${esc(cidade.nome)}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · hoje</small>
+      <strong class="tempo-carregando">Buscando o tempo…</strong>
+      <small class="tempo-cartao-min">sol ou chuva na sua folga, já já aparece</small>
+    </span>
+    ${acoesCartao(cidade)}
+  </div>`;
+}
+
+function cartaoErro(cidade: Cidade): string {
+  return `
+  <div class="tempo-cartao tempo-fundo-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
+    aria-label="Previsão do tempo indisponível agora">
+    <span class="tempo-cartao-icone">${iconeTempo('nuvem', true)}</span>
+    <span class="tempo-cartao-meio">
+      <small>previsão do tempo</small>
+      <strong class="tempo-carregando">Não consegui puxar o tempo agora</strong>
+      <small class="tempo-cartao-min">confere a internet e tenta de novo — ou usa sua localização pra puxar o clima certinho de onde você está</small>
+    </span>
+    <span class="tempo-acoes">
+      <button type="button" class="tempo-localizar" data-tempo-localizar>📍 usar minha localização</button>
+      <button type="button" class="tempo-trocar" data-tempo-tentar>tentar de novo</button>
+      <button type="button" class="tempo-trocar" data-tempo-trocar
+        aria-label="Trocar a cidade da previsão">trocar cidade</button>
+    </span>
+    <p class="tempo-status" data-tempo-status role="alert" hidden></p>
     <form class="tempo-busca" data-tempo-busca hidden>
       <label>Qual é a sua cidade?
         <input type="text" name="cidade" autocomplete="off" placeholder="Ex.: Nova Iguaçu" maxlength="60" />
@@ -280,7 +341,83 @@ function cartaoHoje(cidade: Cidade, hojeDia: DiaTempo | undefined): string {
   </div>`;
 }
 
-function ligarTrocaCidade(raiz: HTMLElement, aoTrocar: (c: Cidade) => void) {
+// Nome da cidade a partir da coordenada (gratuito, sem chave). Se
+// falhar, o clima sai do mesmo jeito, só com o rótulo genérico.
+async function nomeDaCoordenada(lat: number, lon: number): Promise<{ nome: string; uf: string }> {
+  const tentativas: Array<() => Promise<{ nome: string; uf: string }>> = [
+    async () => {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=pt-BR`,
+      );
+      if (!r.ok) throw new Error('nominatim');
+      const d = await r.json() as { address?: Record<string, string> };
+      const nome = d.address?.city || d.address?.town || d.address?.municipality || d.address?.village || '';
+      const uf = (d.address?.['ISO3166-2-lvl4'] ?? '').replace(/^BR-/, '');
+      if (!nome) throw new Error('sem cidade');
+      return { nome, uf };
+    },
+    async () => {
+      const r = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pt`,
+      );
+      if (!r.ok) throw new Error('bigdatacloud');
+      const d = await r.json() as { city?: string; locality?: string; principalSubdivisionCode?: string };
+      const nome = d.city || d.locality || '';
+      if (!nome) throw new Error('sem cidade');
+      return { nome, uf: (d.principalSubdivisionCode ?? '').replace(/^BR-/, '') };
+    },
+  ];
+  for (const tentar of tentativas) {
+    try { return await tentar(); } catch { /* tenta a próxima fonte */ }
+  }
+  return { nome: 'Minha localização', uf: '' };
+}
+
+function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
+  const status = raiz.querySelector<HTMLElement>('[data-tempo-status]');
+  const avisar = (texto: string) => {
+    if (!status) return;
+    status.textContent = texto;
+    status.hidden = false;
+  };
+
+  raiz.querySelector<HTMLButtonElement>('[data-tempo-tentar]')
+    ?.addEventListener('click', () => { void iniciarTempo(isoHoje); });
+
+  const botaoLocal = raiz.querySelector<HTMLButtonElement>('[data-tempo-localizar]');
+  botaoLocal?.addEventListener('click', () => {
+    if (!('geolocation' in navigator)) {
+      avisar('Este aparelho não tem localização. Usa o “trocar cidade” aqui do lado.');
+      return;
+    }
+    botaoLocal.disabled = true;
+    botaoLocal.textContent = '📍 localizando…';
+    navigator.geolocation.getCurrentPosition(
+      (posicao) => {
+        void (async () => {
+          // Arredonda (~1 km): clima não precisa do ponto exato.
+          const lat = Math.round(posicao.coords.latitude * 100) / 100;
+          const lon = Math.round(posicao.coords.longitude * 100) / 100;
+          const { nome, uf } = await nomeDaCoordenada(lat, lon);
+          const cidade: Cidade = { nome, uf, lat, lon, fonte: 'gps' };
+          try {
+            localStorage.setItem(CHAVE_CIDADE, JSON.stringify(cidade));
+            localStorage.removeItem(CHAVE_CACHE);
+          } catch { /* segue sem salvar */ }
+          void iniciarTempo(isoHoje);
+        })();
+      },
+      (erro) => {
+        botaoLocal.disabled = false;
+        botaoLocal.textContent = '📍 usar minha localização';
+        avisar(erro.code === erro.PERMISSION_DENIED
+          ? 'Localização negada. Libera a permissão de localização do site nas configurações do navegador — ou toca em “trocar cidade”.'
+          : 'Não consegui te localizar agora. Confere se a localização do aparelho está ligada e tenta de novo.');
+      },
+      { timeout: 12000, maximumAge: 10 * 60 * 1000 },
+    );
+  });
+
   const botao = raiz.querySelector<HTMLButtonElement>('[data-tempo-trocar]');
   const form = raiz.querySelector<HTMLFormElement>('[data-tempo-busca]');
   if (!botao || !form) return;
@@ -313,9 +450,12 @@ function ligarTrocaCidade(raiz: HTMLElement, aoTrocar: (c: Cidade) => void) {
         ).join('');
         resultados.querySelectorAll<HTMLButtonElement>('.tempo-cidade-opcao').forEach((b) =>
           b.addEventListener('click', () => {
-            const escolhida = cidades[Number(b.dataset.indice)];
-            try { localStorage.setItem(CHAVE_CIDADE, JSON.stringify(escolhida)); } catch { /* segue sem salvar */ }
-            aoTrocar(escolhida);
+            const escolhida: Cidade = { ...cidades[Number(b.dataset.indice)], fonte: 'cidade' };
+            try {
+              localStorage.setItem(CHAVE_CIDADE, JSON.stringify(escolhida));
+              localStorage.removeItem(CHAVE_CACHE);
+            } catch { /* segue sem salvar */ }
+            void iniciarTempo(isoHoje);
           }));
       } catch {
         erro.textContent = 'Sem conexão para buscar a cidade agora. Tenta de novo daqui a pouco.';
@@ -328,22 +468,35 @@ function ligarTrocaCidade(raiz: HTMLElement, aoTrocar: (c: Cidade) => void) {
 
 /**
  * Liga a previsão na tela da escala. Chamar depois de desenhar o
- * calendário e a lista de folgas. Qualquer falha = espaços somem.
+ * calendário e a lista de folgas. O cartão aparece na hora; se a
+ * rede falhar, ele mostra o erro com tentar de novo/localização em
+ * vez de sumir — e calendário/folgas seguem intactos.
  */
 export async function iniciarTempo(isoHoje: string) {
   const espaco = document.getElementById('tempo-hoje');
   if (!espaco) return;
   const cidade = cidadeSalva();
+  espaco.innerHTML = cartaoCarregando(cidade);
+  ligarAcoes(espaco, isoHoje);
   try {
     const dias = await buscarPrevisao(cidade);
     // A tela pode ter mudado enquanto buscava (sair, editar escala…).
     if (!document.body.contains(espaco)) return;
     previsaoAtual = new Map(dias.map((d) => [d.iso, d]));
-    espaco.innerHTML = cartaoHoje(cidade, previsaoAtual.get(isoHoje));
-    ligarTrocaCidade(espaco, () => { void iniciarTempo(isoHoje); });
+    const dia = previsaoAtual.get(isoHoje)
+      ?? dias.find((d) => d.iso >= isoHoje)
+      ?? dias[0];
+    espaco.innerHTML = cartaoHoje(cidade, dia, dia.iso === isoHoje);
+    ligarAcoes(espaco, isoHoje);
     aplicarTempoNoCalendario();
     preencherFolgas();
   } catch {
-    espaco.innerHTML = ''; // sem tempo, sem quebrar nada
+    if (!document.body.contains(espaco)) return;
+    previsaoAtual = new Map();
+    espaco.innerHTML = cartaoErro(cidade);
+    ligarAcoes(espaco, isoHoje);
+    document.querySelectorAll<HTMLElement>('.folga-tempo').forEach((alvo) => {
+      alvo.innerHTML = '<span class="folga-tempo-espera">🌦️ previsão indisponível agora — tenta de novo no cartão do tempo</span>';
+    });
   }
 }

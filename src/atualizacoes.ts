@@ -10,16 +10,17 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v33-atualizacoes';
-export const VERSAO_ATUAL = 'v33';
+export const VERSAO_CENTRAL = 'central-v34-atualizacoes';
+export const VERSAO_ATUAL = 'v34';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'Chegou a previsão do tempo na sua folga: cartão de hoje no ' +
-    'calendário, sol e chuva animados nos próximos dias e a previsão ' +
-    'de cada descanso em “Quando você descansa”. Dá para trocar a ' +
-    'cidade quando quiser. Toque para ver a linha do tempo completa.',
+    'A previsão do tempo na sua folga agora aparece de verdade: ' +
+    'cartão de hoje no calendário, sol e chuva animados e a previsão ' +
+    'de cada descanso. Toque em “usar minha localização” no cartão ' +
+    'para puxar o clima certinho de onde você está. Toque para ver ' +
+    'a linha do tempo completa.',
 };
 
 interface VersaoApp {
@@ -36,6 +37,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v34',
+    data: '26/12/2026',
+    emoji: '📍',
+    titulo: 'Tempo com a sua localização',
+    resumo: 'O cartão do tempo agora aparece — e puxa o clima de onde você está.',
+    itens: [
+      'Botão “usar minha localização” no cartão do tempo: um toque e a previsão vem certinha da sua cidade',
+      'A localização só é pedida quando você toca no botão, e fica guardada só neste aparelho',
+      'Trocar a cidade manualmente continua valendo, para planejar viagem ou folga fora',
+      'Se a internet falhar, o cartão avisa e oferece tentar de novo, em vez de sumir',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v33',
     data: '25/12/2026',
     emoji: '🌦️',
@@ -45,7 +60,7 @@ export const HISTORICO: VersaoApp[] = [
       'Cartão do tempo de hoje no calendário, com temperatura e chance de chuva',
       'Sol girando, nuvem deslizando e chuva caindo — animação em cada dia dos próximos 16 dias',
       'Em “Quando você descansa”, cada folga mostra a previsão e uma dica leve para aproveitar',
-      'Cidade trocável quando quiser, sem pedir sua localização',
+      'Cidade trocável quando quiser',
     ],
     destaque: true,
   },

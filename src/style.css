@@ -2013,7 +2013,19 @@ body.offline-travado{overflow:hidden}
   .central-cartao:hover{transform:none}
 }
 
-/* ---- v33: previsão do tempo na folga (animação caprichada) ---- */
+/* ---- v33/v34: previsão do tempo na folga (animação + localização) ---- */
+.tempo-acoes{display:flex;flex-wrap:wrap;gap:10px;flex:none}
+.tempo-localizar{flex:none;font:inherit;font-weight:700;font-size:14px;cursor:pointer;
+  padding:13px 26px;min-height:48px;border-radius:999px;text-align:center;
+  border:1.5px solid var(--teal);background:var(--teal);color:#fff;
+  transition:filter .2s,transform .15s}
+.tempo-localizar:hover{filter:brightness(1.12)}
+.tempo-localizar:active{transform:scale(.97)}
+.tempo-localizar:disabled{opacity:.65;cursor:wait}
+.tempo-status{flex-basis:100%;margin:0;color:#8a3410;font-size:14.5px;line-height:1.5}
+.tempo-status[hidden]{display:none}
+.tempo-cartao-meio strong.tempo-carregando{font-size:23px}
+:root[data-tema="escuro"] .tempo-status{color:#f0b27a}
 .tempo-cartao{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
   margin:0 0 18px;padding:18px 22px;border-radius:20px;border:1px solid #eec9ae;
   background:linear-gradient(120deg,#fdf0dc,#fbe3c8 55%,#d9efe7);
@@ -2119,7 +2131,8 @@ body.offline-travado{overflow:hidden}
   .tempo-cartao-icone{width:62px;height:62px}
   .tempo-cartao-meio strong{font-size:27px}
   .tempo-cartao-meio strong em{font-size:20px}
-  .tempo-trocar{flex-basis:100%}
+  .tempo-acoes{flex-basis:100%}
+  .tempo-localizar,.tempo-trocar{flex:1 1 auto}
   .cal-tempo .tempo-icone{width:15px;height:15px}
   .cal-tempo-graus{font-size:9.5px}
   .folga-tempo-icone{width:48px;height:48px}
