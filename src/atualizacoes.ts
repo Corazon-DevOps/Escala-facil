@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v32-atualizacoes';
-export const VERSAO_ATUAL = 'v32';
+export const VERSAO_CENTRAL = 'central-v33-atualizacoes';
+export const VERSAO_ATUAL = 'v33';
 
 export const AVISO_NOVIDADES = {
-  titulo: `✨ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
+  titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'Chegou a central de atualizações, com tudo que já mudou no app. ' +
-    'E tem mais: feriados no calendário com aviso na semana, abertura ' +
-    'de Natal, contagem para a folga e caixa de notificações que dá ' +
-    'para limpar. Toque para ver a linha do tempo completa.',
+    'Chegou a previsão do tempo na sua folga: cartão de hoje no ' +
+    'calendário, sol e chuva animados nos próximos dias e a previsão ' +
+    'de cada descanso em “Quando você descansa”. Dá para trocar a ' +
+    'cidade quando quiser. Toque para ver a linha do tempo completa.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v33',
+    data: '25/12/2026',
+    emoji: '🌦️',
+    titulo: 'Previsão do tempo na folga',
+    resumo: 'Agora dá para saber se a folga vem com sol ou com chuva.',
+    itens: [
+      'Cartão do tempo de hoje no calendário, com temperatura e chance de chuva',
+      'Sol girando, nuvem deslizando e chuva caindo — animação em cada dia dos próximos 16 dias',
+      'Em “Quando você descansa”, cada folga mostra a previsão e uma dica leve para aproveitar',
+      'Cidade trocável quando quiser, sem pedir sua localização',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v32',
     data: '21/12/2026',
     emoji: '✨',
@@ -46,7 +60,7 @@ export const HISTORICO: VersaoApp[] = [
       'Aviso no sininho quando uma versão nova chega — uma vez só, sem repetir',
       'Acesso rápido pelo menu: “Novidades do app”',
     ],
-    destaque: true,
+    
   },
   {
     versao: 'v26–v31',

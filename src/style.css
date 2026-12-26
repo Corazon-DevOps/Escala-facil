@@ -2012,3 +2012,121 @@ body.offline-travado{overflow:hidden}
   .central-cartao{transition:none}
   .central-cartao:hover{transform:none}
 }
+
+/* ---- v33: previsão do tempo na folga (animação caprichada) ---- */
+.tempo-cartao{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  margin:0 0 18px;padding:18px 22px;border-radius:20px;border:1px solid #eec9ae;
+  background:linear-gradient(120deg,#fdf0dc,#fbe3c8 55%,#d9efe7);
+  animation:subir .5s cubic-bezier(.22,.9,.3,1) both}
+.tempo-cartao::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.45) 48%,transparent 62%);
+  transform:translateX(-120%);animation:tempo-brilho 5.5s ease-in-out infinite}
+@keyframes tempo-brilho{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.tempo-fundo-chuva,.tempo-fundo-tempestade{background:linear-gradient(120deg,#e3ecf5,#cfdff0 55%,#e8eef2);border-color:#b9cee4}
+.tempo-fundo-nuvem,.tempo-fundo-nevoa{background:linear-gradient(120deg,#f0eee8,#e4e6e2 55%,#eef0ea);border-color:#d5d8d0}
+.tempo-cartao-icone{display:grid;place-items:center;flex:none;width:76px;height:76px}
+.tempo-cartao-meio{display:grid;gap:1px;flex:1;min-width:150px}
+.tempo-cartao-meio small{color:var(--muted);font-weight:600}
+.tempo-cartao-meio strong{font-family:Fraunces,Georgia,serif;font-size:32px;line-height:1.05;font-weight:600}
+.tempo-cartao-meio strong em{font-style:italic;color:var(--accent);font-size:24px}
+.tempo-cartao-chuva{display:grid;justify-items:end;gap:0}
+.tempo-cartao-chuva small{color:var(--muted);font-weight:600}
+.tempo-cartao-chuva strong{font-family:Fraunces,Georgia,serif;font-size:24px;color:var(--teal)}
+.tempo-trocar{flex:none;font:inherit;font-weight:700;font-size:14px;cursor:pointer;
+  padding:13px 26px;min-height:48px;border-radius:999px;text-align:center;
+  border:1.5px solid var(--teal);background:transparent;color:var(--teal);
+  transition:background .2s,transform .15s}
+.tempo-trocar:hover{background:rgba(20,102,90,.08)}
+.tempo-trocar:active{transform:scale(.97)}
+.tempo-busca{flex-basis:100%;display:grid;gap:10px;padding-top:6px;animation:subir .35s ease both}
+.tempo-busca[hidden]{display:none}
+.tempo-busca label{margin:0}
+.tempo-busca-resultados{display:flex;flex-wrap:wrap;gap:9px}
+.tempo-cidade-opcao{font:inherit;font-weight:600;font-size:14.5px;cursor:pointer;
+  padding:12px 24px;min-height:46px;border-radius:999px;text-align:center;
+  border:1px solid var(--line);background:#fff;color:var(--ink);transition:border-color .2s,transform .15s}
+.tempo-cidade-opcao:hover{border-color:var(--teal);transform:translateY(-1px)}
+.tempo-busca-erro{color:#8a3410;font-size:14.5px}
+
+/* ícone animado (sol girando, nuvem deslizando, chuva caindo) */
+.tempo-icone{width:100%;height:100%;overflow:visible}
+.tempo-icone-grande{filter:drop-shadow(0 8px 16px rgba(60,45,25,.18))}
+.tempo-sol-disco{fill:#f6a83c;stroke:#e8871e;stroke-width:2;
+  transform-origin:30px 26px;animation:tempo-sol-pulsa 2.6s ease-in-out infinite}
+@keyframes tempo-sol-pulsa{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.tempo-raios{stroke:#e8871e;stroke-width:3.4;stroke-linecap:round;
+  transform-origin:30px 26px;animation:tempo-raios-gira 14s linear infinite}
+@keyframes tempo-raios-gira{to{transform:rotate(360deg)}}
+.tempo-sol-pequeno{transform:translate(-9px,-11px) scale(.82);transform-origin:30px 26px}
+.tempo-nuvem{fill:#fdfcf9;stroke:#c9cfd6;stroke-width:2;
+  animation:tempo-nuvem-desliza 4.2s ease-in-out infinite alternate}
+@keyframes tempo-nuvem-desliza{from{transform:translate(-2.5px,var(--tempo-nuvem-y,0px)) scale(var(--tempo-nuvem-escala,1))}
+  to{transform:translate(2.5px,var(--tempo-nuvem-y,0px)) scale(var(--tempo-nuvem-escala,1))}}
+.tempo-nuvem-baixa{--tempo-nuvem-y:7px}
+.tempo-nuvem-sozinha{--tempo-nuvem-y:2px;--tempo-nuvem-escala:1.12;transform-origin:34px 40px}
+.tempo-nuvem-chuva,.tempo-nuvem-tempestade{fill:#eef2f7;stroke:#9fb4c9;--tempo-nuvem-y:-4px}
+.tempo-nuvem-nevoa{fill:#f4f4f1;stroke:#c4c8c2;--tempo-nuvem-y:-6px}
+.tempo-gota{stroke:#4a86c5;stroke-width:3.6;stroke-linecap:round;opacity:0;
+  animation:tempo-gota-cai 1.15s ease-in infinite}
+@keyframes tempo-gota-cai{0%{transform:translateY(-4px);opacity:0}25%{opacity:1}
+  80%{opacity:1}100%{transform:translateY(9px);opacity:0}}
+.tempo-raio{fill:#f6c53c;stroke:#e8a91e;stroke-width:1.6;stroke-linejoin:round;
+  transform-origin:34px 60px;animation:tempo-raio-pisca 2.2s ease-in-out infinite}
+@keyframes tempo-raio-pisca{0%,58%,100%{opacity:.25;transform:scale(.94)}
+  66%,82%{opacity:1;transform:scale(1.06)}74%{opacity:.45}}
+.tempo-nevoa-linha{stroke:#aeb6ae;stroke-width:3.4;stroke-linecap:round;opacity:.75;
+  animation:tempo-nevoa-vai 3.4s ease-in-out infinite alternate}
+@keyframes tempo-nevoa-vai{from{transform:translateX(-3px);opacity:.45}to{transform:translateX(3px);opacity:.9}}
+
+/* calendário: mini previsão no canto do dia */
+.cal-tempo{position:absolute;left:4px;bottom:3px;display:inline-flex;align-items:center;gap:2px;
+  pointer-events:none;line-height:1}
+.cal-tempo:empty{display:none}
+.cal-tempo .tempo-icone{width:19px;height:19px}
+.cal-tempo-graus{font-size:10.5px;font-weight:700;color:var(--muted)}
+.cal-dia.folga .cal-tempo-graus{color:#7c4a12}
+
+/* folgas: previsão de cada descanso */
+.folgas li{align-items:center}
+.folga-tempo{display:flex;align-items:center;gap:13px;flex-basis:100%;margin-top:4px}
+.folga-tempo:empty{display:none}
+.folga-tempo-icone{display:grid;place-items:center;flex:none;width:58px;height:58px}
+.folga-tempo-texto{display:grid;gap:2px}
+.folga-tempo-texto strong{font-size:16.5px}
+.folga-tempo-texto small{color:var(--muted);font-size:14px;line-height:1.5;max-width:480px}
+.folga-tempo-espera{color:var(--muted);font-size:13.5px}
+.folgas li.folga-clima-sol,.folgas li.folga-clima-sol-nuvem{
+  background:linear-gradient(120deg,rgba(251,227,200,.55),transparent 70%);border-radius:14px}
+.folgas li.folga-clima-chuva,.folgas li.folga-clima-tempestade{
+  background:linear-gradient(120deg,rgba(207,223,240,.6),transparent 70%);border-radius:14px}
+
+:root[data-tema="escuro"] .tempo-cartao{border-color:#6b4423;
+  background:linear-gradient(120deg,#2a1d12,#241a10 55%,#0f2e26)}
+:root[data-tema="escuro"] .tempo-fundo-chuva,:root[data-tema="escuro"] .tempo-fundo-tempestade{
+  background:linear-gradient(120deg,#12202e,#16283a 55%,#101a24);border-color:#2c4a66}
+:root[data-tema="escuro"] .tempo-fundo-nuvem,:root[data-tema="escuro"] .tempo-fundo-nevoa{
+  background:linear-gradient(120deg,#1d211c,#22261f 55%,#171c17);border-color:#3a4038}
+:root[data-tema="escuro"] .tempo-cidade-opcao{background:var(--elevado)}
+:root[data-tema="escuro"] .tempo-nuvem{fill:#e8e4da;stroke:#8a94a0}
+:root[data-tema="escuro"] .tempo-nuvem-chuva,:root[data-tema="escuro"] .tempo-nuvem-tempestade{fill:#c9d6e4;stroke:#6d87a3}
+:root[data-tema="escuro"] .folgas li.folga-clima-sol,:root[data-tema="escuro"] .folgas li.folga-clima-sol-nuvem{
+  background:linear-gradient(120deg,rgba(107,68,35,.35),transparent 70%)}
+:root[data-tema="escuro"] .folgas li.folga-clima-chuva,:root[data-tema="escuro"] .folgas li.folga-clima-tempestade{
+  background:linear-gradient(120deg,rgba(44,74,102,.4),transparent 70%)}
+
+@media(max-width:560px){
+  .tempo-cartao{gap:12px;padding:16px 18px}
+  .tempo-cartao-icone{width:62px;height:62px}
+  .tempo-cartao-meio strong{font-size:27px}
+  .tempo-cartao-meio strong em{font-size:20px}
+  .tempo-trocar{flex-basis:100%}
+  .cal-tempo .tempo-icone{width:15px;height:15px}
+  .cal-tempo-graus{font-size:9.5px}
+  .folga-tempo-icone{width:48px;height:48px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tempo-cartao,.tempo-busca{animation:none}
+  .tempo-cartao::after{display:none}
+  .tempo-sol-disco,.tempo-raios,.tempo-nuvem,.tempo-gota,.tempo-raio,.tempo-nevoa-linha{animation:none}
+  .tempo-gota{opacity:1}
+}

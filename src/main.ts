@@ -38,6 +38,7 @@ import {
   iniciarBanco, pararBanco, carregarBanco, estadoBanco,
   formatarMinutos, lerHoras,
 } from './banco';
+import { iniciarTempo, aplicarTempoNoCalendario } from './tempo';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -1012,6 +1013,7 @@ function telaResultado(session: Session, escala: Escala) {
         <span><i class="amostra marcacao-amostra"></i> marcação</span>
         <span><i class="amostra feriado-amostra">🎄</i> feriado</span>
       </div>
+      <div id="tempo-hoje"></div>
       <div class="calendario" id="calendario"></div>
       <p class="detalhe-dia" id="detalhe-dia"></p>
       <p class="muted cal-dica">Toque num dia para ver detalhes e marcar banco de horas ou um evento.</p>
@@ -1023,11 +1025,12 @@ function telaResultado(session: Session, escala: Escala) {
       <ul class="folgas">
         ${folgas
           .map(
-            (f) => `<li>
+            (f) => `<li data-inicio="${isoDe(f.inicio)}" data-fim="${isoDe(f.fim)}">
               <span class="folga-data">${formatarDia(f.inicio)}${f.dias > 1 ? ` → ${formatarDia(f.fim)}` : ''}</span>
               <span class="folga-info">${f.dias} ${f.dias === 1 ? 'dia' : 'dias'} · ${
                 f.emDias <= 0 ? 'agora' : f.emDias === 1 ? 'amanhã' : `em ${f.emDias} dias`
               }</span>
+              <span class="folga-tempo"></span>
             </li>`,
           )
           .join('')}
@@ -1132,9 +1135,10 @@ function telaResultado(session: Session, escala: Escala) {
       const temMarcacao = marcacoes.some((m) => m.data === isoDe(data));
       const feriado = feriadoNaData(data);
       html += `<button type="button" class="cal-dia ${i.trabalhando ? 'trabalho' : 'folga'} ${ehHoje ? 'hoje' : ''}${feriado ? ' feriado' : ''}"
-        data-dia="${dia}"${feriado ? ` data-feriado="${feriado.id}" title="${esc(feriado.nome)}"` : ''} aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${feriado ? `, feriado: ${esc(feriado.nome)}` : ''}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${feriado ? `<span class="cal-feriado" aria-hidden="true">${feriado.icone}</span>` : i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}</button>`;
+        data-dia="${dia}" data-iso="${isoDe(data)}"${feriado ? ` data-feriado="${feriado.id}" title="${esc(feriado.nome)}"` : ''} aria-label="${dia} — ${i.trabalhando ? 'trabalho' : 'folga'}${feriado ? `, feriado: ${esc(feriado.nome)}` : ''}${temMarcacao ? ', com marcação' : ''}"><span class="cal-num">${dia}</span>${feriado ? `<span class="cal-feriado" aria-hidden="true">${feriado.icone}</span>` : i.trabalhando ? '' : '<span class="cal-sol" aria-hidden="true">☀️</span>'}${temMarcacao ? '<span class="cal-marcacao" aria-hidden="true"></span>' : ''}<span class="cal-tempo" aria-hidden="true"></span></button>`;
     }
     calEl.innerHTML = html;
+    aplicarTempoNoCalendario(); // v33: mini previsão nos dias alcançados
     calEl.querySelectorAll<HTMLButtonElement>('.cal-dia').forEach((b) =>
       b.addEventListener('click', () => {
         calEl.querySelectorAll('.cal-dia.selecionado').forEach((x) => x.classList.remove('selecionado'));
@@ -1173,6 +1177,8 @@ function telaResultado(session: Session, escala: Escala) {
   desenhar();
   mostrarDetalhe(hoje());
   void carregarMarcacoes(session.user.id).then(() => desenhar());
+  // Previsão do tempo (v33): aditiva — se falhar, some sem quebrar nada.
+  void iniciarTempo(isoDe(hoje()));
 
   // Feriado na semana (v26): aviso no sininho uma vez por feriado,
   // dizendo se cai em trabalho ou folga, para a pessoa se programar.
