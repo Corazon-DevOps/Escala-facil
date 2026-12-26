@@ -2271,3 +2271,155 @@ button.tempo-mini-faixa:active{transform:scale(.995)}
   .tempo-detalhes{animation:none}
   .tempo-mini-seta{transition:none}
 }
+
+/* ---- v37: tempo SOFISTICADO (modal suave, padding, rolagem nos horários) ---- */
+/* Pedido do Geovane 26/12: abertura brusca, tudo grande sem padding e
+   pouco responsivo. Referência: app de clima (céu azul, temperatura
+   elegante, cards translúcidos, faixa de horários deslizando). */
+.tempo-mini{border-radius:26px;box-sizing:border-box;max-width:100%;
+  box-shadow:0 14px 34px rgba(60,45,25,.10)}
+.tempo-mini-faixa{padding:14px clamp(16px,5vw,22px);gap:clamp(10px,3.5vw,14px);
+  transition:background .3s ease}
+.tempo-mini-num{font-size:clamp(30px,9vw,38px)}
+.tempo-detalhes{gap:16px;overflow:hidden;box-sizing:border-box;
+  padding:18px clamp(16px,5vw,24px) 22px;
+  border-top:1px solid rgba(20,102,90,.10);animation:none}
+.tempo-detalhes>*{position:relative;z-index:1;min-width:0}
+.tempo-detalhes>.tempo-cena{z-index:0}
+.tempo-detalhes.animando>*:not(.tempo-cena){animation:tempo-sobe .55s cubic-bezier(.22,.9,.26,1) both}
+.tempo-detalhes.animando>*:nth-child(3){animation-delay:.05s}
+.tempo-detalhes.animando>*:nth-child(4){animation-delay:.10s}
+.tempo-detalhes.animando>*:nth-child(5){animation-delay:.15s}
+.tempo-detalhes.animando>*:nth-child(n+6){animation-delay:.20s}
+@keyframes tempo-sobe{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* hero: céu conforme a condição, como no print de referência */
+.tempo-hero{position:relative;overflow:hidden;border-radius:22px;color:#fff;
+  padding:clamp(20px,6vw,28px) clamp(18px,5.5vw,26px);
+  background:linear-gradient(165deg,#2f7fd0 0%,#4aa3e8 52%,#8ec9f2 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 26px rgba(35,95,160,.22)}
+.tempo-fundo-sol-nuvem .tempo-hero{background:linear-gradient(165deg,#3a86c8,#63aede 55%,#a8d2ef)}
+.tempo-fundo-nuvem .tempo-hero{background:linear-gradient(165deg,#5d7488,#8299ab 55%,#b3c2cd)}
+.tempo-fundo-chuva .tempo-hero{background:linear-gradient(165deg,#33566e,#4d7592 55%,#7fa3ba)}
+.tempo-fundo-tempestade .tempo-hero{background:linear-gradient(165deg,#26364d,#3c5570 55%,#5f7d99)}
+.tempo-fundo-nevoa .tempo-hero{background:linear-gradient(165deg,#6d7f88,#93a5ad 55%,#c0ccd0)}
+.tempo-hero::after{content:"";position:absolute;right:-46px;top:-64px;width:180px;height:180px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(255,236,180,.95),rgba(255,214,120,.35) 55%,transparent 72%)}
+.tempo-fundo-chuva .tempo-hero::after,.tempo-fundo-tempestade .tempo-hero::after,
+.tempo-fundo-nuvem .tempo-hero::after,.tempo-fundo-nevoa .tempo-hero::after{opacity:.22}
+.tempo-hero .tempo-topo{gap:clamp(12px,4vw,18px);position:relative;z-index:1}
+.tempo-hero .tempo-cartao-meio{min-width:0;gap:3px}
+.tempo-hero .tempo-onde{color:rgba(255,255,255,.88);font-weight:650;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tempo-hero .tempo-agora-num{font-size:clamp(54px,16vw,74px)!important;line-height:1!important;
+  font-weight:500;letter-spacing:-.03em;text-shadow:0 2px 18px rgba(20,70,120,.25)}
+.tempo-hero .tempo-condicao{color:rgba(255,255,255,.95);font-size:clamp(14.5px,4.2vw,16px)}
+.tempo-hero-sub{position:relative;z-index:1;margin:14px 0 0;padding-top:13px;
+  border-top:1px solid rgba(255,255,255,.28);color:rgba(255,255,255,.92);
+  font-size:14px;font-weight:600;line-height:1.45}
+.tempo-hero .tempo-cartao-icone{width:clamp(62px,19vw,86px);height:clamp(62px,19vw,86px)}
+.tempo-hero .tempo-alerta-calor{margin-top:9px}
+
+/* seções translúcidas arredondadas */
+.tempo-secao{border-radius:20px;box-sizing:border-box;
+  background:rgba(255,255,255,.52);border:1px solid rgba(255,255,255,.65);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.tempo-secao-cabeca{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.tempo-secao-cabeca h3{margin:0;font-size:15px;font-weight:750;letter-spacing:.01em}
+.tempo-secao-cabeca small{color:var(--muted);font-weight:700;font-size:12.5px;white-space:nowrap}
+.tempo-secao-horas{padding:16px 0 12px clamp(16px,5vw,20px)}
+.tempo-secao-horas .tempo-secao-cabeca{padding-right:clamp(16px,5vw,20px)}
+.tempo-secao-dias{padding:16px clamp(16px,5vw,20px) 8px}
+
+/* faixa de horários: rolagem horizontal suave com o dedo */
+.tempo-horas{display:flex;gap:4px;margin-top:8px;overflow-x:auto;overflow-y:hidden;
+  padding:6px clamp(16px,5vw,20px) 8px 2px;border-radius:0;background:transparent;
+  scroll-snap-type:x proximity;scroll-padding-inline:16px;scroll-behavior:smooth;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);
+  mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.tempo-horas::-webkit-scrollbar{display:none}
+.tempo-horas:focus-visible{outline:2px solid var(--teal);outline-offset:-2px;border-radius:14px}
+.tempo-hora{flex:0 0 62px;scroll-snap-align:start;display:grid;justify-items:center;gap:3px;
+  padding:10px 4px 9px;border-radius:16px;box-sizing:border-box}
+.tempo-hora-agora{background:rgba(255,255,255,.72);box-shadow:0 6px 16px rgba(60,45,25,.08)}
+.tempo-hora-rotulo{color:var(--muted);font-weight:700;font-size:12.5px;white-space:nowrap}
+.tempo-hora-agora .tempo-hora-rotulo{color:var(--teal)}
+.tempo-hora-icone{width:36px;height:36px}
+.tempo-hora strong{font-size:17px;line-height:1.1}
+.tempo-hora-chuva{font-size:11.5px;font-weight:700;line-height:1.2;min-height:14px}
+.tempo-hora-seca{opacity:0}
+
+/* grade de detalhes: 2 colunas no celular, sem corte */
+.tempo-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:560px){.tempo-stats{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}}
+.tempo-stat{gap:3px;padding:14px 16px;border-radius:16px;min-width:0;box-sizing:border-box;
+  background:rgba(255,255,255,.52);border:1px solid rgba(255,255,255,.6)}
+.tempo-stat small{font-size:11.5px;line-height:1.35;overflow-wrap:anywhere}
+.tempo-stat strong{font-size:16.5px;line-height:1.25;overflow-wrap:anywhere}
+
+/* próximos dias */
+.tempo-dias{list-style:none;margin:6px 0 0;padding:0}
+.tempo-dia-linha{display:grid;grid-template-columns:58px 38px minmax(0,1fr) auto;
+  align-items:center;gap:12px;padding:10px 2px}
+.tempo-dia-linha+.tempo-dia-linha{border-top:1px solid rgba(20,102,90,.10)}
+.tempo-dia-quando{display:grid;gap:0;line-height:1.25}
+.tempo-dia-quando strong{text-transform:capitalize;font-size:14.5px}
+.tempo-dia-quando small{color:var(--muted);font-weight:650;font-size:12px}
+.tempo-dia-icone{display:grid;place-items:center;width:38px;height:38px}
+.tempo-dia-cond{color:var(--muted);font-weight:600;font-size:13.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tempo-dia-graus{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.tempo-dia-graus small{color:var(--muted);font-weight:700;font-size:14px}
+.tempo-dia-graus strong{font-size:17px}
+
+/* ações e busca com respiro de verdade */
+.tempo-detalhes .tempo-acoes{gap:10px}
+.tempo-detalhes .tempo-localizar,.tempo-detalhes .tempo-trocar,
+.tempo-mini-erro-acoes .tempo-localizar,.tempo-mini-erro-acoes .tempo-trocar{
+  flex:1 1 158px;box-sizing:border-box;padding:14px 28px;min-height:52px;
+  text-align:center;white-space:normal;line-height:1.3}
+.tempo-fechar-detalhes{padding:14px 34px;min-height:52px}
+.tempo-busca{gap:12px;padding:4px 2px 2px}
+.tempo-busca input{width:100%;box-sizing:border-box;padding:14px 18px;border-radius:14px}
+.tempo-cidade-opcao{padding:12px 26px;min-height:48px}
+.tempo-hidratacao-mini{margin:14px 14px 0;padding:14px 16px;gap:12px;border-radius:16px}
+.tempo-hidratacao-mini .tempo-hidratacao-ok{padding:12px 26px;min-height:48px}
+.tempo-mini-erro-acoes{padding:2px clamp(16px,5vw,22px) 18px}
+
+/* tempo do dia clicado, no mesmo acabamento */
+.dia-tempo{gap:14px;padding:clamp(16px,5vw,20px);border-radius:20px;box-sizing:border-box}
+.dia-tempo-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:560px){.dia-tempo-stats{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}}
+.dia-tempo-stat{padding:11px 16px;border-radius:14px;min-width:0;box-sizing:border-box}
+.dia-tempo-meio{min-width:0}
+.dia-tempo-meio strong{font-size:clamp(26px,8vw,32px)}
+
+:root[data-tema="escuro"] .tempo-secao,:root[data-tema="escuro"] .tempo-stat{
+  background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.10)}
+:root[data-tema="escuro"] .tempo-hora-agora{background:rgba(255,255,255,.13)}
+:root[data-tema="escuro"] .tempo-dia-linha+.tempo-dia-linha{border-top-color:rgba(255,255,255,.10)}
+:root[data-tema="escuro"] .tempo-mini{box-shadow:0 14px 34px rgba(0,0,0,.35)}
+
+@media(max-width:380px){
+  .tempo-mini-faixa{padding:13px 15px;gap:10px}
+  .tempo-mini-icone{width:40px;height:40px}
+  .tempo-detalhes{padding:16px 14px 18px;gap:13px}
+  .tempo-hero{padding:20px 17px;border-radius:19px}
+  .tempo-secao-horas{padding-left:15px}
+  .tempo-secao-dias{padding:15px 15px 6px}
+  .tempo-hora{flex-basis:58px}
+  .tempo-stats{gap:8px}
+  .tempo-stat{padding:12px 13px}
+  .tempo-dia-linha{grid-template-columns:52px 34px minmax(0,1fr) auto;gap:9px}
+  .tempo-dia-icone{width:34px;height:34px}
+  .tempo-hidratacao-mini{margin:12px 12px 0;flex-wrap:wrap}
+  .tempo-hidratacao-mini .tempo-hidratacao-ok{flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .tempo-detalhes.animando>*{animation:none}
+  .tempo-horas{scroll-behavior:auto}
+  .tempo-mini-faixa{transition:none}
+}

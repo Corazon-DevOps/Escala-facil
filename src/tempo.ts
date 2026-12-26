@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v36-minimalista';
+export const VERSAO_TEMPO = 'tempo-v37-sofisticado';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -31,7 +31,7 @@ interface PacoteTempo { dias:DiaTempo[]; agora?:Agora; horas:HoraTempo[]; buscad
 
 const CIDADE_PADRAO: Cidade = { nome: 'Nova Iguaçu', uf: 'RJ', lat: -22.7592, lon: -43.4511 };
 const CHAVE_CIDADE = 'escala-facil:tempo-cidade';
-const CHAVE_CACHE = 'escala-facil:tempo-cache-v36';
+const CHAVE_CACHE = 'escala-facil:tempo-cache-v37';
 const CACHE_MS = 10 * 60 * 1000; // v35: tempo real, atualiza a cada 10 min
 
 const esc = (s: string) =>
@@ -138,7 +138,7 @@ async function buscarPacote(cidade: Cidade): Promise<PacoteTempo> {
     const horas:HoraTempo[]=[]; const ht:string[]=d.hourly?.time??[];
     const agoraIso=d.current?.time??'';
     let idx=ht.findIndex((t:string)=>t>=agoraIso.slice(0,13)+':00'); if(idx<0)idx=0;
-    for(let i=idx;i<Math.min(idx+9,ht.length);i++) horas.push({rotulo:i===idx?'Agora':ht[i].slice(11,13)+':00',
+    for(let i=idx;i<Math.min(idx+24,ht.length);i++) horas.push({rotulo:i===idx?'Agora':ht[i].slice(11,13)+':00',
       temp:Math.round(d.hourly.temperature_2m?.[i]??0),codigo:d.hourly.weather_code?.[i]??3,
       chuva:Math.round(d.hourly.precipitation_probability?.[i]??0)});
     const pacote:PacoteTempo={dias,agora,horas,buscadoEm:Date.now()};
@@ -349,8 +349,21 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
   const nivel=nivelCalor(sensacao,dia.max);
   const atualizado=new Date(pacote.buscadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
   const stat=(rot:string,val:string)=>`<span class="tempo-stat"><small>${rot}</small><strong>${val}</strong></span>`;
-  const horas=pacote.horas.length?`<div class="tempo-horas" aria-label="Previsão das próximas horas">${pacote.horas.map(h=>
-    `<span class="tempo-hora"><strong>${h.temp}°</strong><span class="tempo-hora-icone">${iconeTempo(climaDe(h.codigo))}</span><small>${h.rotulo}</small>${h.chuva>=20?`<small class="tempo-hora-chuva">💧${h.chuva}%</small>`:''}</span>`).join('')}</div>`:'';
+  const horas=pacote.horas.length?`<section class="tempo-secao tempo-secao-horas" aria-label="Previsão das próximas horas">
+      <header class="tempo-secao-cabeca"><h3>Próximas horas</h3><small aria-hidden="true">deslize ›</small></header>
+      <div class="tempo-horas" tabindex="0" aria-label="Horários: deslize para o lado para ver as próximas horas">${pacote.horas.map((h,i)=>
+    `<span class="tempo-hora${i===0?' tempo-hora-agora':''}"><small class="tempo-hora-rotulo">${h.rotulo}</small><span class="tempo-hora-icone">${iconeTempo(climaDe(h.codigo))}</span><strong>${h.temp}°</strong>${h.chuva>=20?`<small class="tempo-hora-chuva">💧${h.chuva}%</small>`:'<small class="tempo-hora-chuva tempo-hora-seca">·</small>'}</span>`).join('')}</div>
+    </section>`:'';
+  const proximos=pacote.dias.filter(d=>d.iso>dia.iso).slice(0,5);
+  const diasHtml=proximos.length?`<section class="tempo-secao tempo-secao-dias" aria-label="Previsão dos próximos dias">
+      <header class="tempo-secao-cabeca"><h3>Próximos dias</h3></header>
+      <ul class="tempo-dias">${proximos.map(d=>{
+        const data=new Date(d.iso+'T12:00:00');
+        const semana=data.toLocaleDateString('pt-BR',{weekday:'short',timeZone:'America/Sao_Paulo'}).replace('.','');
+        const diaMes=data.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'});
+        return `<li class="tempo-dia-linha"><span class="tempo-dia-quando"><strong>${esc(semana)}</strong><small>${diaMes}</small></span><span class="tempo-dia-icone">${iconeTempo(climaDe(d.codigo))}</span><span class="tempo-dia-cond">${ROTULO[climaDe(d.codigo)]}${d.chuva>=20?` · 💧${d.chuva}%`:''}</span><span class="tempo-dia-graus"><small>${d.min}°</small><strong>${d.max}°</strong></span></li>`;
+      }).join('')}</ul>
+    </section>`:'';
   const condicao=ROTULO[clima].charAt(0).toUpperCase()+ROTULO[clima].slice(1);
   // v36 (pedido do Geovane): faixa MINIMALISTA por padrão; a informação
   // sofisticada completa só aparece ao tocar na faixa.
@@ -371,7 +384,7 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
     </button>
     <div class="tempo-detalhes" id="tempo-detalhes" ${detalhesAbertos?'':'hidden'}>
       <div class="tempo-cena" aria-hidden="true"><span class="tempo-cena-sol"></span><span class="tempo-cena-nuvem n1"></span><span class="tempo-cena-nuvem n2"></span><span class="tempo-cena-montanha"></span></div>
-      <div class="tempo-topo">
+      <div class="tempo-hero"><div class="tempo-topo">
         <span class="tempo-cartao-meio">
           <small class="tempo-onde">${onde}${cidade.uf?`/${esc(cidade.uf)}`:''} · ${ehHoje?'agora':'próximo dia'} · atualizado ${atualizado}</small>
           <strong class="tempo-agora-num">${tempAgora}°</strong>
@@ -379,6 +392,8 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
           ${nivel?`<span class="tempo-alerta-calor nivel-${nivel}">🌡️ ${ROTULO_CALOR[nivel]} · máxima de ${dia.max}° hoje</span>`:''}
         </span>
         <span class="tempo-cartao-icone">${iconeTempo(clima,true)}</span>
+      </div>
+      <p class="tempo-hero-sub">${condicao} · ${dia.min}° / ${dia.max}° · sensação de ${sensacao}°</p>
       </div>
       ${horas}
       <div class="tempo-stats">
@@ -390,6 +405,7 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
         ${dia.nascer?stat('nascer do sol',dia.nascer):''}
         ${dia.por?stat('pôr do sol',dia.por):''}
       </div>
+      ${diasHtml}
       ${acoesCartao(cidade)}
       <button type="button" class="tempo-fechar-detalhes" data-tempo-fechar>fechar detalhes</button>
     </div>
@@ -481,9 +497,35 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
   const detalhes = raiz.querySelector<HTMLElement>('#tempo-detalhes');
   const alternar = (abrir: boolean) => {
     detalhesAbertos = abrir;
-    if (detalhes) detalhes.hidden = !abrir;
     faixa?.setAttribute('aria-expanded', String(abrir));
     raiz.querySelector('.tempo-mini')?.classList.toggle('aberto', abrir);
+    if (!detalhes) return;
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    detalhes.getAnimations().forEach((a) => a.cancel());
+    if (reduzido) { detalhes.hidden = !abrir; return; }
+    if (abrir) {
+      detalhes.hidden = false;
+      detalhes.classList.add('animando');
+      window.setTimeout(() => detalhes.classList.remove('animando'), 700);
+      const altura = detalhes.scrollHeight;
+      detalhes.animate(
+        [
+          { height: '0px', opacity: 0, transform: 'translateY(-10px) scale(.995)' },
+          { height: `${altura}px`, opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 520, easing: 'cubic-bezier(.22,.9,.26,1)' },
+      );
+    } else {
+      const altura = detalhes.scrollHeight;
+      const anim = detalhes.animate(
+        [
+          { height: `${altura}px`, opacity: 1, transform: 'translateY(0) scale(1)' },
+          { height: '0px', opacity: 0, transform: 'translateY(-8px) scale(.995)' },
+        ],
+        { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' },
+      );
+      anim.onfinish = () => { if (!detalhesAbertos) detalhes.hidden = true; };
+    }
   };
   faixa?.addEventListener('click', () => alternar(!detalhesAbertos));
   raiz.querySelector<HTMLButtonElement>('[data-tempo-fechar]')

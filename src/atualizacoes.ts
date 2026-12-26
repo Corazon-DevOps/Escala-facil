@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v36-atualizacoes';
-export const VERSAO_ATUAL = 'v36';
+export const VERSAO_CENTRAL = 'central-v37-atualizacoes';
+export const VERSAO_ATUAL = 'v37';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O cartão do tempo ficou minimalista: uma faixa compacta com a ' +
-    'temperatura de agora, sem ocupar a tela. Tocou nela, abrem os ' +
-    'detalhes completos — próximas horas, umidade, vento, UV e sol. ' +
-    'O alerta de hidratação em dia de trabalho com calor continua.',
+    'O tempo ficou sofisticado: tocou na faixa compacta, os detalhes ' +
+    'abrem suaves, com céu conforme o clima, temperatura elegante e ' +
+    'cards translúcidos. A faixa de horários agora desliza com o dedo ' +
+    'pelas próximas 24 horas, e os próximos dias aparecem na lista.',
 };
 
 interface VersaoApp {
@@ -35,6 +35,20 @@ interface VersaoApp {
 // Da mais nova para a mais antiga. Datas reais de quando cada
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
+  {
+    versao: 'v37',
+    data: '26/12/2026',
+    emoji: '☀️',
+    titulo: 'Tempo sofisticado, horários deslizando',
+    resumo: 'Detalhes do tempo refinados: abertura suave e rolagem com o dedo.',
+    itens: [
+      'Tocou na faixa do tempo: os detalhes abrem e fecham suaves, sem aquele tranco',
+      'Céu conforme o clima, temperatura elegante e cards translúcidos com respiro de verdade, em qualquer tamanho de tela',
+      'Próximas horas deslizam com o dedo pelas próximas 24 horas, com ícone e graus de cada horário',
+      'Previsão dos próximos dias na lista, e tudo que já tinha continua: tempo real, localização, alerta de hidratação e tempo do dia clicado',
+    ],
+    destaque: true,
+  },
   {
     versao: 'v36',
     data: '26/12/2026',
