@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v37-atualizacoes';
-export const VERSAO_ATUAL = 'v37';
+export const VERSAO_CENTRAL = 'central-v38-atualizacoes';
+export const VERSAO_ATUAL = 'v38';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O tempo ficou sofisticado: tocou na faixa compacta, os detalhes ' +
-    'abrem suaves, com céu conforme o clima, temperatura elegante e ' +
-    'cards translúcidos. A faixa de horários agora desliza com o dedo ' +
-    'pelas próximas 24 horas, e os próximos dias aparecem na lista.',
+    'O tempo ganhou visual de app avançado: céu vivo conforme o clima ' +
+    'e a hora, vidro fosco, curva de temperatura nas próximas horas e ' +
+    'barras de mínima e máxima nos próximos dias. Vento, umidade e UV ' +
+    'ficam escondidos: só aparecem no botão + detalhes.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,21 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v38',
+    data: '26/12/2026',
+    emoji: '🌤️',
+    titulo: 'Tempo avançado: céu vivo e + detalhes',
+    resumo: 'Visual novo do clima, com o técnico escondido atrás de um botão.',
+    itens: [
+      'Céu vivo conforme o clima e a hora: sol ou lua com brilho, nuvens em camadas, chuva animada e estrelas à noite',
+      'Temperatura gigante e elegante, com a faixa da mínima até a máxima do dia e onde você está nela agora',
+      'Próximas horas em curva: os horários quentes sobem, os frios descem, deslizando com o dedo',
+      'Próximos dias com barra de mínima e máxima, pra comparar a semana de relance',
+      'Vento, umidade, índice UV, pressão e nascer/pôr do sol ficam ocultos: toque em + detalhes para ver, toque de novo para recolher',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v37',
     data: '26/12/2026',
     emoji: '☀️',
@@ -47,7 +62,6 @@ export const HISTORICO: VersaoApp[] = [
       'Próximas horas deslizam com o dedo pelas próximas 24 horas, com ícone e graus de cada horário',
       'Previsão dos próximos dias na lista, e tudo que já tinha continua: tempo real, localização, alerta de hidratação e tempo do dia clicado',
     ],
-    destaque: true,
   },
   {
     versao: 'v36',
@@ -61,7 +75,6 @@ export const HISTORICO: VersaoApp[] = [
       'Botões de usar minha localização e trocar cidade ficam dentro dos detalhes',
       'Tempo em tempo real, alerta de hidratação no calor e tempo do dia clicado continuam como estavam',
     ],
-    destaque: true,
   },
   {
     versao: 'v35',
