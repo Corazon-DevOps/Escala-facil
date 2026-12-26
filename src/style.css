@@ -2609,3 +2609,138 @@ body.wx-pagina-aberta{overflow:hidden}
   .wx-voltar{padding:9px 17px;min-height:40px;font-size:13.5px}
 }
 @media(max-width:400px){.wx-card-topo h3{font-size:13.5px}.wx-ver-mais{padding:8px 14px;font-size:12px}}
+
+/* ===== v44: Clima & Tempo com a identidade do Escala Fácil =====
+   Geovane: "A cor azul ficou distinta do app". Sai o azul-marinho,
+   entra a paleta do calendário: bege/creme quente, verde-petróleo,
+   laranja do sol, texto marrom/preto quente, tipografia editorial.
+   Layout/proporções responsivos da v43 intactos — só a pele muda.
+   Noite e tema escuro do app: verde-petróleo profundo (não azul). */
+.wx-pagina{background:var(--bg);color:var(--ink)}
+.wx-painel{
+  --wx-ink:#1c1a17; --wx-muted:#6d675e; --wx-card:rgba(251,250,246,.84);
+  --wx-chip:rgba(255,253,248,.75); --wx-line:#e3ddd0; --wx-cab:rgba(251,250,246,.93);
+  --wx-teal:#14665a; --wx-accent:#c24e1f; --wx-accent-soft:#f6ddcc;
+  --wx-sombra:0 14px 34px rgba(60,45,25,.13);
+  color:var(--wx-ink);
+  background:linear-gradient(180deg,#fdf3e3 0%,#f6f4ef 46%,#edf2ea 100%);
+  box-shadow:0 0 70px rgba(60,45,25,.22)}
+/* Céu por período + condição, na paleta do app */
+.wx-periodo-dia{background:linear-gradient(180deg,#fff6df 0%,#fbf0da 34%,#f6f4ef 68%,#e9f2ea 100%)}
+.wx-periodo-tarde{background:linear-gradient(180deg,#ffeecb 0%,#fbe3c8 38%,#f6f4ef 74%,#eef0e4 100%)}
+.wx-periodo-por-do-sol{background:linear-gradient(180deg,#f9dcba 0%,#f4c9a4 32%,#eeb49b 50%,#f3e7d7 76%,#f6f4ef 100%)}
+.wx-periodo-amanhecer{background:linear-gradient(180deg,#fbe8d2 0%,#f6d9bd 36%,#f6f4ef 74%)}
+.wx-clima-nuvem,.wx-clima-nevoa{background:linear-gradient(180deg,#eef0e2 0%,#f2f0e6 44%,#f6f4ef 100%)}
+.wx-clima-chuva{background:linear-gradient(180deg,#e3ebdf 0%,#e9eee1 42%,#f3f1e8 100%)}
+.wx-clima-tempestade{background:linear-gradient(180deg,#d9e2d4 0%,#e2e8da 44%,#f0efe6 100%)}
+/* Noite: verde-petróleo profundo do app, texto creme */
+.wx-periodo-noite{
+  --wx-ink:#f2ead9; --wx-muted:#b8ad94; --wx-card:rgba(13,31,26,.84);
+  --wx-chip:rgba(18,39,31,.78); --wx-line:#22382f; --wx-cab:rgba(10,26,21,.93);
+  --wx-teal:#4fc4ae; --wx-accent:#f59a5c; --wx-accent-soft:#3a2417;
+  --wx-sombra:0 14px 34px rgba(0,0,0,.42);
+  background:linear-gradient(180deg,#0d2b23 0%,#0a211b 46%,#07120f 100%)}
+.wx-periodo-noite.wx-clima-chuva,.wx-periodo-noite.wx-clima-tempestade{
+  background:linear-gradient(180deg,#0b2620 0%,#081c17 48%,#050f0c 100%)}
+/* Tema escuro do app: a página acompanha em verde profundo */
+:root[data-tema="escuro"] .wx-painel{
+  --wx-ink:#f2ead9; --wx-muted:#b8ad94; --wx-card:rgba(13,31,26,.84);
+  --wx-chip:rgba(18,39,31,.78); --wx-line:#22382f; --wx-cab:rgba(10,26,21,.93);
+  --wx-teal:#4fc4ae; --wx-accent:#f59a5c; --wx-accent-soft:#3a2417;
+  --wx-sombra:0 14px 34px rgba(0,0,0,.42);
+  background:linear-gradient(180deg,#173028 0%,#0d1f1a 48%,#07120f 100%)}
+:root[data-tema="escuro"] .wx-periodo-por-do-sol{
+  background:linear-gradient(180deg,#3a2417 0%,#2a1d12 36%,#0d1f1a 74%,#07120f 100%)}
+:root[data-tema="escuro"] .wx-periodo-amanhecer{
+  background:linear-gradient(180deg,#33241a 0%,#1d2116 40%,#0d1f1a 78%)}
+
+/* Cena: sol laranja do app, nuvem creme, colinas verde-sálvia */
+.wx-sol-orbe{background:radial-gradient(circle at 38% 34%,#fff3b0,#ffb03a 46%,#f59a5c 80%,#e06a1f);
+  box-shadow:0 0 38px 12px rgba(242,166,90,.5),0 0 110px 42px rgba(230,120,50,.24)}
+.wx-sol-orbe::before{background:repeating-conic-gradient(from 0deg,rgba(240,150,60,.8) 0 5deg,transparent 5deg 30deg)}
+.wx-periodo-por-do-sol .wx-sol-orbe{
+  background:radial-gradient(circle at 40% 32%,#ffe9b8,#ffb03a 45%,#e86a2e 82%,#c24e1f);
+  box-shadow:0 0 48px 16px rgba(220,110,50,.5),0 0 130px 50px rgba(210,90,40,.26)}
+.wx-lua{background:radial-gradient(circle at 36% 32%,#fffdf4,#f2ead9 55%,#cfc3a4);
+  box-shadow:0 0 32px 8px rgba(242,234,217,.32),inset -18px -8px 0 rgba(120,110,80,.4)}
+.wx-nuvem-cena{background:radial-gradient(ellipse at 50% 40%,rgba(255,253,248,.97),rgba(246,238,222,.88) 68%,rgba(232,220,196,.6));
+  box-shadow:0 14px 30px rgba(120,90,50,.18)}
+.wx-clima-nuvem .wx-nuvem-cena,.wx-clima-chuva .wx-nuvem-cena,.wx-clima-tempestade .wx-nuvem-cena{
+  background:radial-gradient(ellipse at 50% 38%,rgba(240,242,232,.96),rgba(205,214,196,.88) 70%,rgba(172,186,166,.62))}
+.wx-colinas path:first-child{fill:rgba(91,138,114,.34)}
+.wx-colinas path:last-child{fill:rgba(20,102,90,.42)}
+.wx-periodo-noite .wx-colinas path:first-child{fill:rgba(23,48,40,.75)}
+.wx-periodo-noite .wx-colinas path:last-child{fill:rgba(7,18,15,.9)}
+.wx-estrelas i{background:#f7ecd2}
+.wx-chuva i{background:linear-gradient(180deg,transparent,rgba(20,102,90,.5))}
+.wx-periodo-noite .wx-chuva i{background:linear-gradient(180deg,transparent,rgba(160,220,200,.55))}
+@keyframes wx-flash{0%,91%,94%,100%{background:rgba(255,240,210,0)}92%,95.5%{background:rgba(255,240,210,.28)}}
+
+/* Cabeçalho + voltar */
+.wx-cabecalho{background:var(--wx-cab);border:1px solid var(--wx-line);
+  box-shadow:0 10px 28px rgba(60,45,25,.14)}
+.wx-cab-texto strong{font-family:Fraunces,Georgia,serif;font-weight:600;color:var(--wx-ink)}
+.wx-cab-texto small{color:var(--wx-muted)}
+.wx-voltar{color:var(--wx-teal);border:1px solid var(--wx-line);background:var(--wx-chip)}
+.wx-voltar:hover{background:var(--wx-accent-soft)}
+
+/* Hero editorial */
+.wx-hero-temp{font-family:Fraunces,Georgia,serif;font-weight:600;color:var(--wx-ink);
+  text-shadow:0 4px 26px rgba(230,140,60,.28)}
+.wx-hero-temp span{color:var(--wx-accent)}
+.wx-hero-sensacao{color:var(--wx-ink);text-shadow:none}
+.wx-hero-pill{color:var(--wx-ink);background:var(--wx-card);border:1px solid var(--wx-line)}
+.wx-hero-atualizado{color:var(--wx-muted);text-shadow:none}
+
+/* Alertas: terracota suave do app */
+.wx-alerta{background:rgba(246,221,204,.78);border:1px solid #eec9ae;color:var(--wx-ink)}
+.wx-alerta-chuva,.wx-alerta-tempestade{background:rgba(217,239,231,.8);border-color:#b9d8cb}
+.wx-alerta-uv{background:rgba(251,238,205,.85);border-color:#ecd9a8}
+.wx-alerta-vento{background:rgba(222,240,234,.82);border-color:#b9d8cb}
+.wx-alerta small{color:var(--wx-muted)}
+.wx-periodo-noite .wx-alerta,:root[data-tema="escuro"] .wx-alerta{
+  background:rgba(58,36,23,.72);border-color:#6b4423}
+.wx-periodo-noite .wx-alerta-chuva,.wx-periodo-noite .wx-alerta-tempestade,
+:root[data-tema="escuro"] .wx-alerta-chuva,:root[data-tema="escuro"] .wx-alerta-tempestade{
+  background:rgba(18,52,44,.75);border-color:#2c5a4c}
+
+/* Cards creme translúcidos */
+.wx-card,.wx-metrica{background:var(--wx-card);border:1px solid var(--wx-line);
+  box-shadow:var(--wx-sombra)}
+.wx-card-topo h3{color:var(--wx-ink)}
+.wx-card-topo small{color:var(--wx-muted)}
+.wx-ver-mais{color:var(--wx-teal);border:1px solid var(--wx-line);background:var(--wx-chip)}
+.wx-hora{background:var(--wx-chip);border:1px solid var(--wx-line)}
+.wx-hora small{color:var(--wx-muted)}
+.wx-hora strong{color:var(--wx-ink)}
+.wx-hora-chuva{color:var(--wx-teal)!important}
+.wx-dia{color:var(--wx-ink)}
+.wx-dia small{color:var(--wx-muted)}
+.wx-dia-min{color:var(--wx-muted)!important}
+.wx-dia.selecionado{background:var(--wx-accent-soft);border-color:var(--wx-accent);
+  box-shadow:0 0 0 1px var(--wx-accent),0 8px 20px rgba(194,78,31,.18)}
+.wx-metrica-texto small{color:var(--wx-muted)}
+.wx-metrica-texto strong{color:var(--wx-ink)}
+.wx-uv-selo{color:#8a3410;background:#f6ddcc;border:1px solid #eec9ae}
+.wx-periodo-noite .wx-uv-selo,:root[data-tema="escuro"] .wx-uv-selo{
+  color:#f7c98a;background:rgba(107,68,35,.55);border-color:#8a5a2b}
+.wx-bussola{border:1px solid var(--wx-line);background:var(--wx-chip);color:var(--wx-teal)}
+.wx-bussola small{color:var(--wx-muted)}
+.wx-sol-divisor{background:var(--wx-line)}
+
+/* Ações: verde-petróleo primário, fantasma creme */
+.wx-atualizar{border:1.5px solid #0f4d42;
+  background:linear-gradient(180deg,#177a6b,#0f4d42);
+  box-shadow:0 14px 30px rgba(20,102,90,.3),inset 0 1px 0 rgba(255,255,255,.25)}
+.wx-atualizar-icone{color:#ffd9a8}
+.wx-atualizar-texto small{color:#cfe8dd}
+.wx-painel .tempo-localizar{color:#fff;border:1px solid #0f4d42;
+  background:linear-gradient(180deg,#177a6b,#0f4d42)}
+.wx-painel .tempo-trocar{color:var(--wx-teal);border:1px solid var(--wx-line);background:var(--wx-chip)}
+.wx-painel .tempo-status{background:rgba(246,221,204,.85);border:1px solid #eec9ae;color:#8a3410}
+.wx-painel .tempo-busca{background:var(--wx-card);border:1px solid var(--wx-line);color:var(--wx-ink)}
+.wx-painel .tempo-busca input{color:var(--wx-ink);border:1px solid var(--wx-line);background:#fff}
+.wx-painel .tempo-busca input:focus{border-color:var(--wx-accent);box-shadow:0 0 0 3px rgba(194,78,31,.22)}
+.wx-painel .tempo-cidade-opcao{color:var(--wx-ink);border:1px solid var(--wx-line);background:var(--wx-chip)}
+.wx-painel .tempo-busca-erro{color:var(--wx-accent)}
+:root[data-tema="escuro"] .wx-painel .tempo-busca input{background:#0a1a15}

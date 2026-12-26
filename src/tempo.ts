@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v43-responsivo';
+export const VERSAO_TEMPO = 'tempo-v44-identidade-app';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -433,14 +433,14 @@ function alertasDoTempo(dia: DiaTempo, pacote: PacoteTempo, sensacao: number): A
 
 const ICONE_METRICA: Record<string, string> = {
   termo: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff7a45" stroke-width="1.8" stroke-linecap="round"><path d="M10 4a2 2 0 0 1 4 0v9.3a4.5 4.5 0 1 1-4 0Z"/><circle cx="12" cy="17.5" r="1.6" fill="#ff7a45" stroke="none"/><path d="M12 15.9V8" stroke="#ffb03a"/></svg>',
-  gota: '<svg viewBox="0 0 24 24" fill="none" stroke="#38b6ff" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5c3.2 4 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-7 6-11Z"/></svg>',
-  vento: '<svg viewBox="0 0 24 24" fill="none" stroke="#4cc3ff" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h9.5a2.5 2.5 0 1 0-2.4-3.2M2 12.5h13.5a2.5 2.5 0 1 1-2.4 3.2M3 17h6"/></svg>',
-  chuva: '<svg viewBox="0 0 24 24" fill="none" stroke="#b388ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4.5 4.5 0 1 1 .9-8.9A5.5 5.5 0 0 1 18.6 8 3.8 3.8 0 0 1 17.5 15Z"/><path d="M8.5 18.5l-.7 2M12.5 18.5l-.7 2M16.5 18.5l-.7 2"/></svg>',
+  gota: '<svg viewBox="0 0 24 24" fill="none" stroke="#2e8b7a" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5c3.2 4 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-7 6-11Z"/></svg>',
+  vento: '<svg viewBox="0 0 24 24" fill="none" stroke="#14665a" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h9.5a2.5 2.5 0 1 0-2.4-3.2M2 12.5h13.5a2.5 2.5 0 1 1-2.4 3.2M3 17h6"/></svg>',
+  chuva: '<svg viewBox="0 0 24 24" fill="none" stroke="#5b8a72" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4.5 4.5 0 1 1 .9-8.9A5.5 5.5 0 0 1 18.6 8 3.8 3.8 0 0 1 17.5 15Z"/><path d="M8.5 18.5l-.7 2M12.5 18.5l-.7 2M16.5 18.5l-.7 2"/></svg>',
   uv: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffb03a" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/></svg>',
-  nascer: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffd23e" stroke-width="1.8" stroke-linecap="round"><path d="M6 17a6 6 0 0 1 12 0"/><path d="M12 5V2.8M4.6 9.5 3 8M20.4 9.5 22 8M2.5 20.5h19"/></svg>',
+  nascer: '<svg viewBox="0 0 24 24" fill="none" stroke="#dd8a1d" stroke-width="1.8" stroke-linecap="round"><path d="M6 17a6 6 0 0 1 12 0"/><path d="M12 5V2.8M4.6 9.5 3 8M20.4 9.5 22 8M2.5 20.5h19"/></svg>',
   por: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff8a3d" stroke-width="1.8" stroke-linecap="round"><path d="M6 17a6 6 0 0 1 12 0"/><path d="M12 2.8V5M4.6 8 3 9.5M20.4 8 22 9.5M2.5 20.5h19"/></svg>',
-  pressao: '<svg viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.8" stroke-linecap="round"><path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l3.5-4.5"/><circle cx="12" cy="15" r="1.4" fill="#7ee0c3" stroke="none"/></svg>',
-  olho: '<svg viewBox="0 0 24 24" fill="none" stroke="#9fd8ff" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  pressao: '<svg viewBox="0 0 24 24" fill="none" stroke="#2e8b7a" stroke-width="1.8" stroke-linecap="round"><path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l3.5-4.5"/><circle cx="12" cy="15" r="1.4" fill="#2e8b7a" stroke="none"/></svg>',
+  olho: '<svg viewBox="0 0 24 24" fill="none" stroke="#5b8a72" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
 function rotuloUV(uv: number): string {

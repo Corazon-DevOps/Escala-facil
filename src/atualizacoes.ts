@@ -10,15 +10,15 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v43-atualizacoes';
-export const VERSAO_ATUAL = 'v43';
+export const VERSAO_CENTRAL = 'central-v44-atualizacoes';
+export const VERSAO_ATUAL = 'v44';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'A página Clima & Tempo foi ajustada para caber certinho no celular: ' +
-    'cards proporcionais, nada cortado nem sobreposto — vento, UV, ' +
-    'nascer e pôr do sol agora aparecem inteiros em qualquer tela.',
+    'A página Clima & Tempo agora combina com o Escala Fácil: bege, ' +
+    'verde e laranja do sol no lugar do azul — mesmo layout que cabe ' +
+    'certinho no celular, com a cara do app.',
 };
 
 interface VersaoApp {
@@ -35,6 +35,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v44',
+    data: '26/12/2026',
+    emoji: '🌦️',
+    titulo: 'Clima & Tempo com a cara do Escala Fácil',
+    resumo: 'A página do tempo trocou o azul-marinho pela identidade do app.',
+    itens: [
+      'Fundo bege quente, cartões creme, verde-petróleo nos destaques e laranja do sol como acento — combinando com o calendário',
+      'O céu muda na mesma paleta: dourado de dia, âmbar no pôr do sol, verde profundo com lua e estrelas à noite, verde-acinzentado na chuva',
+      'Mesmo layout responsivo: nada cortado, nada sobreposto, em qualquer tela',
+      'No tema escuro do app, a página do tempo acompanha em verde profundo',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v43',
     data: '26/12/2026',
     emoji: '🌦️',
@@ -46,7 +60,6 @@ export const HISTORICO: VersaoApp[] = [
       'Cabeçalho firme no topo sem cobrir o conteúdo ao rolar',
       'Conferido para telas de 360, 390 e 412px de largura',
     ],
-    destaque: true,
   },
   {
     versao: 'v42',
