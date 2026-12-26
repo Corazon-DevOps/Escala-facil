@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v41-premium';
+export const VERSAO_TEMPO = 'tempo-v42-pagina-clima';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -239,7 +239,18 @@ let pacoteAtual: PacoteTempo | null = null;
 let cidadeAtual: Cidade | null = null;
 let trabalhandoHojeAtual = false;
 let relogioAtualizacao = 0;
-let detalhesAbertos = false; // v36: preserva a expansão na atualização automática
+// v42: página dedicada do clima (tela cheia, fora do calendário).
+// A v41 bugou no print do Geovane: o modal fixed vivia dentro do
+// cartão do tempo, que tem overflow:hidden + animação com transform —
+// isso prende o fixed dentro do cartão e o painel saía espremido
+// entre a legenda e a grade de dias. Agora a página nasce direto no
+// <body> (portal), ganha a tela toda e nada vaza no calendário.
+let paginaAberta = false;
+let diaSelecionadoIso = '';
+let verMaisAberto = false;
+let rolagemCalendario = 0;
+let historicoClima = false; // empurramos uma entrada #clima no history
+let ouvintesPaginaLigados = false;
 
 /** Preenche os ícones do calendário (chamado a cada redesenho do mês). */
 export function aplicarTempoNoCalendario() {
@@ -353,7 +364,7 @@ function acoesCartao(cidade: Cidade): string {
     </form>`;
 }
 
-// ---------- v41: modal premium "Clima & Tempo" ----------
+// ---------- v41/v42: página premium "Clima & Tempo" ----------
 // Referência aprovada pelo Geovane (26/12/2026): azul-marinho profundo,
 // glassmorphism, hero cinematográfico, cards de métricas com ícones
 // coloridos. Mesma API/dados reais de sempre — só a apresentação e as
@@ -490,11 +501,37 @@ function cenaHtml(clima: Clima, periodo: Periodo): string {
 function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: PacoteTempo, isoHoje: string): string {
   const agora = pacote.agora;
   const clima = climaDe(agora?.codigo ?? dia.codigo);
-  const periodo = periodoAtual(dia, agora);
   const onde = cidade.fonte === 'gps' ? `📍 ${esc(cidade.nome)}` : esc(cidade.nome);
   const tempAgora = agora?.temp ?? dia.max;
   const sensacao = agora?.sensacao ?? dia.max;
   const nivel = nivelCalor(sensacao, dia.max);
+  const condicao = clima === 'sol' ? 'Céu limpo'
+    : ROTULO[clima].charAt(0).toUpperCase() + ROTULO[clima].slice(1);
+  return `
+  <div class="tempo-cartao tempo-mini tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}">
+    ${avisoHidratacao(nivel, sensacao, isoHoje)}
+    <button type="button" class="tempo-mini-faixa" data-tempo-expandir
+      aria-label="Tempo agora em ${esc(cidade.nome)}: ${tempAgora} graus, ${ROTULO[clima]}, sensação de ${sensacao} graus. Tocar para abrir a página Clima e Tempo">
+      <span class="tempo-mini-icone">${iconeTempo(clima)}</span>
+      <span class="tempo-mini-meio">
+        <small class="tempo-mini-onde">${onde}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · ${ehHoje ? 'agora' : 'próximo dia'}</small>
+        <span class="tempo-mini-condicao">${condicao} · sensação ${sensacao}°</span>
+        <small class="tempo-mini-sub">${dia.min}°–${dia.max}° · chuva ${dia.chuva}%${nivel ? ` · 🌡️ ${ROTULO_CALOR[nivel].toLowerCase()}` : ''}</small>
+      </span>
+      <span class="tempo-mini-num">${tempAgora}°</span>
+      <span class="tempo-mini-seta" aria-hidden="true">›</span>
+    </button>
+  </div>`;
+}
+
+// Página dedicada do clima (tela cheia). Renderizada num portal no
+// <body>, nunca dentro do calendário.
+function paginaClimaHtml(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: PacoteTempo, isoHoje: string): string {
+  const agora = pacote.agora;
+  const clima = climaDe(agora?.codigo ?? dia.codigo);
+  const periodo = periodoAtual(dia, agora);
+  const tempAgora = agora?.temp ?? dia.max;
+  const sensacao = agora?.sensacao ?? dia.max;
   const atualizado = new Date(pacote.buscadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   const condicao = clima === 'sol' ? 'Céu limpo'
     : ROTULO[clima].charAt(0).toUpperCase() + ROTULO[clima].slice(1);
@@ -516,10 +553,10 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
   const diasHtml = `
     <section class="wx-card" aria-label="Previsão para os próximos dias">
       <header class="wx-card-topo"><h3>📅 Previsão para os próximos dias</h3>
-        ${dias.length > 6 ? '<button type="button" class="wx-ver-mais" data-wx-ver-mais aria-expanded="false">Ver mais ›</button>' : ''}</header>
+        ${dias.length > 6 ? `<button type="button" class="wx-ver-mais" data-wx-ver-mais aria-expanded="${verMaisAberto}">${verMaisAberto ? 'Ver menos ‹' : 'Ver mais ›'}</button>` : ''}</header>
       <div class="wx-dias">${dias.map((d, i) => `
-        <button type="button" class="wx-dia${i === 0 ? ' selecionado' : ''}${i >= 6 ? ' wx-dia-extra' : ''}"
-          data-wx-dia="${d.iso}" ${i >= 6 ? 'hidden' : ''}
+        <button type="button" class="wx-dia${d.iso === (diaSelecionadoIso || isoHoje) ? ' selecionado' : ''}${i >= 6 ? ' wx-dia-extra' : ''}"
+          data-wx-dia="${d.iso}" ${i >= 6 && !verMaisAberto ? 'hidden' : ''}
           aria-label="${rotuloDia(d.iso, i)}: ${ROTULO[climaDe(d.codigo)]}, máxima ${d.max} graus, mínima ${d.min} graus">
           <small>${rotuloDia(d.iso, i)}</small>
           <span class="wx-dia-icone">${iconeTempo(climaDe(d.codigo))}</span>
@@ -527,31 +564,16 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
         </button>`).join('')}</div>
     </section>`;
   return `
-  <div class="tempo-cartao tempo-mini tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}">
-    ${avisoHidratacao(nivel, sensacao, isoHoje)}
-    <button type="button" class="tempo-mini-faixa" data-tempo-expandir
-      aria-haspopup="dialog" aria-expanded="${detalhesAbertos}"
-      aria-label="Tempo agora em ${esc(cidade.nome)}: ${tempAgora} graus, ${ROTULO[clima]}, sensação de ${sensacao} graus. Tocar para abrir Clima e Tempo">
-      <span class="tempo-mini-icone">${iconeTempo(clima)}</span>
-      <span class="tempo-mini-meio">
-        <small class="tempo-mini-onde">${onde}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · ${ehHoje ? 'agora' : 'próximo dia'}</small>
-        <span class="tempo-mini-condicao">${condicao} · sensação ${sensacao}°</span>
-        <small class="tempo-mini-sub">${dia.min}°–${dia.max}° · chuva ${dia.chuva}%${nivel ? ` · 🌡️ ${ROTULO_CALOR[nivel].toLowerCase()}` : ''}</small>
-      </span>
-      <span class="tempo-mini-num">${tempAgora}°</span>
-      <span class="tempo-mini-seta" aria-hidden="true">›</span>
-    </button>
-    <div class="wx-modal" data-wx-modal ${detalhesAbertos ? '' : 'hidden'}>
-      <div class="wx-backdrop" data-wx-fechar></div>
-      <div class="wx-painel wx-clima-${clima} wx-periodo-${periodo}" role="dialog" aria-modal="true"
-        aria-label="Clima e Tempo em ${esc(cidade.nome)}">
+<div class="wx-pagina" data-wx-pagina data-versao="${VERSAO_TEMPO}">
+    <div class="wx-painel wx-clima-${clima} wx-periodo-${periodo}" role="main"
+      aria-label="Página Clima e Tempo em ${esc(cidade.nome)}">
         ${cenaHtml(clima, periodo)}
         <div class="wx-conteudo">
           <header class="wx-cabecalho">
+            <button type="button" class="wx-voltar" data-wx-voltar aria-label="Voltar ao calendário">‹ Voltar</button>
             <span class="wx-cab-icone">${iconeTempo(clima)}</span>
             <span class="wx-cab-texto"><strong>Clima &amp; Tempo</strong>
               <small>${esc(cidade.nome)}${cidade.uf ? ` - ${esc(cidade.uf)}` : ''}</small></span>
-            <button type="button" class="wx-fechar" data-wx-fechar aria-label="Fechar Clima e Tempo">✕</button>
           </header>
           <section class="wx-hero">
             <strong class="wx-hero-temp">${tempAgora}<span>°C</span></strong>
@@ -567,7 +589,7 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
           ${horas}
           ${diasHtml}
           <section class="wx-metricas" data-wx-metricas aria-label="Detalhes do tempo">
-            ${metricasHtml(dia, pacote, ehHoje)}
+            ${metricasHtml(previsaoAtual.get(diaSelecionadoIso) ?? dia, pacote, (previsaoAtual.get(diaSelecionadoIso) ?? dia).iso === isoHoje)}
           </section>
           <button type="button" class="wx-atualizar" data-wx-atualizar>
             <span class="wx-atualizar-icone" aria-hidden="true">↻</span>
@@ -576,10 +598,10 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
           </button>
           ${acoesCartao(cidade)}
         </div>
-      </div>
     </div>
   </div>`;
 }
+
 
 
 // O cartão nasce na tela na hora (carregando), antes de qualquer rede:
@@ -663,7 +685,7 @@ async function nomeDaCoordenada(lat: number, lon: number): Promise<{ nome: strin
 }
 
 // Automação: se a permissão de localização JÁ foi concedida e a cidade
-// veio do GPS, sincroniza a coordenada ao abrir o modal (no máximo a
+// veio do GPS, sincroniza a coordenada ao abrir a página (no máximo a
 // cada 30 min). Nunca pede permissão do nada.
 let ultimaSincLocal = 0;
 async function sincronizarLocalizacaoSePermitido(isoHoje: string) {
@@ -689,57 +711,9 @@ async function sincronizarLocalizacaoSePermitido(isoHoje: string) {
   } catch { /* navegador sem Permissions API: nada a fazer */ }
 }
 
-function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
-  const faixa = raiz.querySelector<HTMLButtonElement>('[data-tempo-expandir]');
-  const modal = raiz.querySelector<HTMLElement>('[data-wx-modal]');
-  const alternar = (abrir: boolean) => {
-    detalhesAbertos = abrir;
-    if (modal) modal.hidden = !abrir;
-    faixa?.setAttribute('aria-expanded', String(abrir));
-    document.body.classList.toggle('wx-modal-aberto', abrir);
-    if (abrir) {
-      modal?.querySelector<HTMLButtonElement>('.wx-fechar')?.focus();
-      // Automação: abrir o modal atualiza se o dado passou de 5 min
-      // (respeita o limite da API; o cache de 10 min segue valendo).
-      if (pacoteAtual && Date.now() - pacoteAtual.buscadoEm > 5 * 60 * 1000) {
-        void iniciarTempo(isoHoje, trabalhandoHojeAtual, true, true);
-      }
-      void sincronizarLocalizacaoSePermitido(isoHoje);
-    } else {
-      faixa?.focus();
-    }
-  };
-  faixa?.addEventListener('click', () => alternar(true));
-  raiz.querySelectorAll<HTMLElement>('[data-wx-fechar]')
-    .forEach((el) => el.addEventListener('click', () => alternar(false)));
-  if (modal && !modal.hidden) document.body.classList.add('wx-modal-aberto');
-  // Atualizar Dados: força busca nova na mesma API, com indicador girando.
-  const botaoAtualizar = raiz.querySelector<HTMLButtonElement>('[data-wx-atualizar]');
-  botaoAtualizar?.addEventListener('click', () => {
-    botaoAtualizar.disabled = true;
-    botaoAtualizar.classList.add('girando');
-    const rotulo = botaoAtualizar.querySelector('strong');
-    if (rotulo) rotulo.textContent = 'Atualizando…';
-    void iniciarTempo(isoHoje, trabalhandoHojeAtual, true, true);
-  });
-  // Ver mais: revela os dias seguintes da previsão (até 14).
-  const verMais = raiz.querySelector<HTMLButtonElement>('[data-wx-ver-mais]');
-  verMais?.addEventListener('click', () => {
-    const abrir = verMais.getAttribute('aria-expanded') !== 'true';
-    verMais.setAttribute('aria-expanded', String(abrir));
-    verMais.textContent = abrir ? 'Ver menos ‹' : 'Ver mais ›';
-    raiz.querySelectorAll<HTMLElement>('.wx-dia-extra').forEach((d) => { d.hidden = !abrir; });
-  });
-  // Seleção de dia: métricas passam a ser as daquele dia (dado real).
-  raiz.querySelectorAll<HTMLButtonElement>('[data-wx-dia]').forEach((botaoDia) => {
-    botaoDia.addEventListener('click', () => {
-      const diaSel = previsaoAtual.get(botaoDia.dataset.wxDia ?? '');
-      const alvo = raiz.querySelector<HTMLElement>('[data-wx-metricas]');
-      if (!diaSel || !alvo || !pacoteAtual) return;
-      raiz.querySelectorAll('.wx-dia').forEach((d) => d.classList.toggle('selecionado', d === botaoDia));
-      alvo.innerHTML = metricasHtml(diaSel, pacoteAtual, diaSel.iso === isoHoje);
-    });
-  });
+// Ações comuns (localização, trocar cidade, tentar de novo, hidratação):
+// valem na faixa de erro e dentro da página do clima.
+function ligarAcoesComuns(raiz: HTMLElement, isoHoje: string) {
   raiz.querySelector<HTMLButtonElement>('[data-hidratacao-ok]')?.addEventListener('click', (e) => {
     try { localStorage.setItem('escala-facil:hidratacao-' + isoHoje, 'ok'); } catch {}
     (e.currentTarget as HTMLElement).closest('.tempo-hidratacao')?.remove();
@@ -752,7 +726,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
   };
 
   raiz.querySelector<HTMLButtonElement>('[data-tempo-tentar]')
-    ?.addEventListener('click', () => { void iniciarTempo(isoHoje, trabalhandoHojeAtual); });
+    ?.addEventListener('click', () => { void iniciarTempo(isoHoje, trabalhandoHojeAtual, paginaAberta); });
 
   const botaoLocal = raiz.querySelector<HTMLButtonElement>('[data-tempo-localizar]');
   botaoLocal?.addEventListener('click', () => {
@@ -774,7 +748,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
             localStorage.setItem(CHAVE_CIDADE, JSON.stringify(cidade));
             localStorage.removeItem(CHAVE_CACHE);
           } catch { /* segue sem salvar */ }
-          void iniciarTempo(isoHoje, trabalhandoHojeAtual);
+          void iniciarTempo(isoHoje, trabalhandoHojeAtual, paginaAberta);
         })();
       },
       (erro) => {
@@ -825,7 +799,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
               localStorage.setItem(CHAVE_CIDADE, JSON.stringify(escolhida));
               localStorage.removeItem(CHAVE_CACHE);
             } catch { /* segue sem salvar */ }
-            void iniciarTempo(isoHoje, trabalhandoHojeAtual);
+            void iniciarTempo(isoHoje, trabalhandoHojeAtual, paginaAberta);
           }));
       } catch {
         erro.textContent = 'Sem conexão para buscar a cidade agora. Tenta de novo daqui a pouco.';
@@ -834,6 +808,117 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
     }, 450);
   });
   form.addEventListener('submit', (e) => e.preventDefault());
+}
+
+// --- Página dedicada do clima (v42) ---
+// Portal direto no <body>: fora do cartão do calendário, sem overflow
+// nem transform de ancestral prendendo a tela. Rola só a página.
+function portalPagina(): HTMLElement {
+  let portal = document.getElementById('wx-pagina-portal');
+  if (!portal) {
+    portal = document.createElement('div');
+    portal.id = 'wx-pagina-portal';
+    document.body.appendChild(portal);
+  }
+  return portal;
+}
+
+function renderizarPaginaClima(isoHoje: string, preservarRolagem = false) {
+  if (!cidadeAtual || !pacoteAtual) return;
+  const portal = portalPagina();
+  const paginaAntes = portal.querySelector<HTMLElement>('[data-wx-pagina]');
+  const rolagem = preservarRolagem ? (paginaAntes?.scrollTop ?? 0) : 0;
+  const dia = previsaoAtual.get(isoHoje)
+    ?? pacoteAtual.dias.find((d) => d.iso >= isoHoje)
+    ?? pacoteAtual.dias[0];
+  portal.innerHTML = paginaClimaHtml(cidadeAtual, dia, dia.iso === isoHoje, pacoteAtual, isoHoje);
+  ligarAcoesPagina(portal, isoHoje);
+  const pagina = portal.querySelector<HTMLElement>('[data-wx-pagina]');
+  if (pagina && rolagem) pagina.scrollTop = rolagem;
+}
+
+function fecharPaginaClima() {
+  if (!paginaAberta) return;
+  paginaAberta = false;
+  historicoClima = false;
+  document.getElementById('wx-pagina-portal')?.remove();
+  document.body.classList.remove('wx-pagina-aberta');
+  // Volta ao calendário exatamente onde a pessoa estava (mês e rolagem).
+  window.scrollTo({ top: rolagemCalendario, behavior: 'auto' });
+  document.querySelector<HTMLButtonElement>('[data-tempo-expandir]')?.focus({ preventScroll: true });
+}
+
+function pedirFecharPaginaClima() {
+  // Se empurramos #clima no history, voltar por ele mantém o botão
+  // voltar do Android consistente (popstate fecha a página).
+  if (historicoClima) window.history.back();
+  else fecharPaginaClima();
+}
+
+function abrirPaginaClima(isoHoje: string) {
+  if (paginaAberta || !pacoteAtual || !cidadeAtual) return;
+  paginaAberta = true;
+  rolagemCalendario = window.scrollY;
+  if (!diaSelecionadoIso) diaSelecionadoIso = isoHoje;
+  renderizarPaginaClima(isoHoje);
+  document.body.classList.add('wx-pagina-aberta');
+  try {
+    window.history.pushState({ escalaClima: true }, '', '#clima');
+    historicoClima = true;
+  } catch { historicoClima = false; }
+  if (!ouvintesPaginaLigados) {
+    ouvintesPaginaLigados = true;
+    window.addEventListener('popstate', () => {
+      if (paginaAberta) fecharPaginaClima();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (paginaAberta && e.key === 'Escape') pedirFecharPaginaClima();
+    });
+  }
+  document.querySelector<HTMLButtonElement>('[data-wx-voltar]')?.focus({ preventScroll: true });
+  // Automação: abrir a página atualiza se o dado passou de 5 min
+  // (respeita o limite da API; o cache de 10 min segue valendo).
+  if (pacoteAtual && Date.now() - pacoteAtual.buscadoEm > 5 * 60 * 1000) {
+    void iniciarTempo(isoHoje, trabalhandoHojeAtual, true, true);
+  }
+  void sincronizarLocalizacaoSePermitido(isoHoje);
+}
+
+function ligarAcoesPagina(raiz: HTMLElement, isoHoje: string) {
+  raiz.querySelector<HTMLButtonElement>('[data-wx-voltar]')
+    ?.addEventListener('click', pedirFecharPaginaClima);
+  const botaoAtualizar = raiz.querySelector<HTMLButtonElement>('[data-wx-atualizar]');
+  botaoAtualizar?.addEventListener('click', () => {
+    botaoAtualizar.disabled = true;
+    botaoAtualizar.classList.add('girando');
+    const rotulo = botaoAtualizar.querySelector('strong');
+    if (rotulo) rotulo.textContent = 'Atualizando…';
+    void iniciarTempo(isoHoje, trabalhandoHojeAtual, true, true);
+  });
+  const verMais = raiz.querySelector<HTMLButtonElement>('[data-wx-ver-mais]');
+  verMais?.addEventListener('click', () => {
+    verMaisAberto = verMais.getAttribute('aria-expanded') !== 'true';
+    verMais.setAttribute('aria-expanded', String(verMaisAberto));
+    verMais.textContent = verMaisAberto ? 'Ver menos ‹' : 'Ver mais ›';
+    raiz.querySelectorAll<HTMLElement>('.wx-dia-extra').forEach((d) => { d.hidden = !verMaisAberto; });
+  });
+  raiz.querySelectorAll<HTMLButtonElement>('[data-wx-dia]').forEach((botaoDia) => {
+    botaoDia.addEventListener('click', () => {
+      const diaSel = previsaoAtual.get(botaoDia.dataset.wxDia ?? '');
+      const alvo = raiz.querySelector<HTMLElement>('[data-wx-metricas]');
+      if (!diaSel || !alvo || !pacoteAtual) return;
+      diaSelecionadoIso = diaSel.iso;
+      raiz.querySelectorAll('.wx-dia').forEach((d) => d.classList.toggle('selecionado', d === botaoDia));
+      alvo.innerHTML = metricasHtml(diaSel, pacoteAtual, diaSel.iso === isoHoje);
+    });
+  });
+  ligarAcoesComuns(raiz, isoHoje);
+}
+
+function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
+  raiz.querySelector<HTMLButtonElement>('[data-tempo-expandir]')
+    ?.addEventListener('click', () => abrirPaginaClima(isoHoje));
+  ligarAcoesComuns(raiz, isoHoje);
 }
 
 /**
@@ -860,6 +945,7 @@ export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, sil
       ?? dias[0];
     espaco.innerHTML = cartaoHoje(cidade, dia, dia.iso === isoHoje, pacote, isoHoje);
     ligarAcoes(espaco, isoHoje);
+    if (paginaAberta) renderizarPaginaClima(isoHoje, true);
     aplicarTempoNoCalendario();
     preencherFolgas();
     window.clearInterval(relogioAtualizacao);
@@ -870,6 +956,18 @@ export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, sil
     }, CACHE_MS);
   } catch {
     if (!document.body.contains(espaco)) return;
+    if (paginaAberta) {
+      // Página aberta e a rede falhou: mantém os dados que já estavam
+      // na tela e avisa dentro da página, sem fabricar previsão.
+      const status = document.querySelector<HTMLElement>('#wx-pagina-portal [data-tempo-status]');
+      if (status) {
+        status.textContent = 'Sem conexão agora — mostrando a última atualização que chegou.';
+        status.hidden = false;
+      }
+      const botao = document.querySelector<HTMLButtonElement>('#wx-pagina-portal [data-wx-atualizar]');
+      if (botao) { botao.disabled = false; botao.classList.remove('girando'); }
+      return;
+    }
     previsaoAtual = new Map();
     espaco.innerHTML = cartaoErro(cidade);
     ligarAcoes(espaco, isoHoje);

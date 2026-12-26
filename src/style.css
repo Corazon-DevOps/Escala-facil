@@ -2272,25 +2272,29 @@ button.tempo-mini-faixa:active{transform:scale(.995)}
   .tempo-mini-seta{transition:none}
 }
 
-/* ===== v41: modal premium "Clima & Tempo" (referência do Geovane) =====
-   Azul-marinho profundo + glassmorphism. A faixa do calendário segue
-   minimalista; tocar abre este modal. Cena muda por condição + período
-   reais (dia/tarde/pôr do sol/noite/chuva/tempestade). */
-body.wx-modal-aberto{overflow:hidden}
-.wx-modal{position:fixed;inset:0;z-index:1200;display:grid;place-items:end center}
-.wx-modal[hidden]{display:none}
-.wx-backdrop{position:absolute;inset:0;background:rgba(2,8,20,.62);backdrop-filter:blur(6px);
-  -webkit-backdrop-filter:blur(6px);animation:wx-fade .3s ease both}
-.wx-painel{position:relative;width:min(540px,100%);max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;
-  border-radius:30px 30px 0 0;color:#f4f8ff;isolation:isolate;scrollbar-width:none;
+/* ===== v42: página dedicada "Clima & Tempo" (tela cheia) =====
+   A v41 bugou no aparelho do Geovane: o modal fixed vivia dentro do
+   cartão do tempo (overflow:hidden + animação com transform), o que
+   prende o fixed no cartão — painel espremido no calendário. Agora
+   tocar na faixa abre esta página num portal direto no <body>:
+   tela toda, rolagem própria, botão voltar. Faixa segue compacta. */
+body.wx-pagina-aberta{overflow:hidden}
+.wx-pagina{position:fixed;inset:0;z-index:1200;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  background:#04122a;color:#f4f8ff;animation:wx-pagina-entra .38s cubic-bezier(.22,.9,.28,1) both}
+.wx-pagina::-webkit-scrollbar{display:none}
+.wx-painel{position:relative;width:min(720px,100%);min-height:100dvh;margin:0 auto;
+  color:#f4f8ff;isolation:isolate;
   background:linear-gradient(180deg,#0a2a52 0%,#071c3a 42%,#04122a 100%);
-  box-shadow:0 -18px 60px rgba(0,10,30,.55),inset 0 1px 0 rgba(160,205,255,.35);
-  animation:wx-sobe .45s cubic-bezier(.22,.9,.28,1) both}
-.wx-painel::-webkit-scrollbar{display:none}
-@media(min-width:640px){.wx-modal{place-items:center;padding:22px}
-  .wx-painel{border-radius:32px;max-height:92dvh}}
-@keyframes wx-fade{from{opacity:0}to{opacity:1}}
-@keyframes wx-sobe{from{opacity:0;transform:translateY(46px) scale(.985)}to{opacity:1;transform:none}}
+  box-shadow:0 0 70px rgba(0,10,30,.55),inset 0 1px 0 rgba(160,205,255,.3)}
+@keyframes wx-pagina-entra{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+.wx-voltar{flex:none;font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:#eaf3ff;
+  padding:13px 26px;min-height:50px;border-radius:999px;text-align:center;
+  border:1px solid rgba(170,210,255,.38);background:rgba(20,52,96,.6);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:transform .15s,background .2s}
+.wx-voltar:hover{background:rgba(34,78,138,.7)}
+.wx-voltar:active{transform:scale(.96)}
 
 /* Céu por período + condição */
 .wx-periodo-dia{background:linear-gradient(180deg,#0d3a6e 0%,#08264c 40%,#041631 100%)}
@@ -2350,8 +2354,8 @@ body.wx-modal-aberto{overflow:hidden}
 .wx-relampago{position:absolute;inset:0;background:rgba(220,235,255,.0);animation:wx-flash 7s linear infinite}
 @keyframes wx-flash{0%,91%,94%,100%{background:rgba(220,235,255,0)}92%,95.5%{background:rgba(220,235,255,.22)}}
 
-.wx-conteudo{position:relative;z-index:1;display:grid;gap:14px;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
-.wx-cabecalho{display:flex;align-items:center;gap:13px;padding:13px 16px;border-radius:22px;
+.wx-conteudo{position:relative;z-index:1;display:grid;gap:16px;padding:calc(14px + env(safe-area-inset-top)) clamp(16px,4.5vw,28px) calc(28px + env(safe-area-inset-bottom))}
+.wx-cabecalho{position:sticky;top:calc(10px + env(safe-area-inset-top));z-index:6;display:flex;align-items:center;gap:13px;padding:12px 16px;border-radius:22px;
   background:rgba(13,38,72,.55);border:1px solid rgba(150,200,255,.22);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   box-shadow:inset 0 1px 0 rgba(190,222,255,.18)}
@@ -2360,11 +2364,6 @@ body.wx-modal-aberto{overflow:hidden}
 .wx-cab-texto{display:grid;gap:1px;flex:1;min-width:0}
 .wx-cab-texto strong{font-size:21px;letter-spacing:.2px}
 .wx-cab-texto small{color:#a9c6ee;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wx-fechar{flex:none;width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:17px;color:#eaf3ff;
-  border:1px solid rgba(170,210,255,.35);background:rgba(20,52,96,.55);
-  display:grid;place-items:center;transition:transform .15s,background .2s}
-.wx-fechar:hover{background:rgba(34,78,138,.65)}
-.wx-fechar:active{transform:scale(.94)}
 
 .wx-hero{display:grid;justify-items:start;gap:6px;padding:8px 8px 2px;min-height:196px;align-content:start}
 .wx-hero-temp{font-size:clamp(84px,24vw,118px);line-height:.95;font-weight:650;letter-spacing:-2px;
@@ -2412,7 +2411,7 @@ body.wx-modal-aberto{overflow:hidden}
 .wx-hora-chuva{color:#8fd0ff!important;font-size:11px!important}
 .wx-hora-chuva.wx-vazio{opacity:0}
 
-.wx-dias{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.wx-dias{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .wx-dia{font:inherit;color:#f4f8ff;cursor:pointer;display:grid;justify-items:center;gap:3px;
   padding:13px 2px 11px;border-radius:19px;border:1px solid transparent;background:transparent;
   transition:background .2s,border-color .2s,transform .15s}
@@ -2426,7 +2425,7 @@ body.wx-modal-aberto{overflow:hidden}
 .wx-dia:active{transform:scale(.96)}
 .wx-dia[hidden]{display:none}
 
-.wx-metricas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wx-metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .wx-metrica{display:flex;align-items:center;gap:13px;padding:17px 18px;border-radius:22px;min-height:84px;
   background:rgba(10,32,62,.58);border:1px solid rgba(150,200,255,.2);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
@@ -2465,7 +2464,7 @@ body.wx-modal-aberto{overflow:hidden}
 .wx-atualizar-texto strong{font-size:18px}
 .wx-atualizar-texto small{color:#b9d2f2;font-size:13px}
 
-/* Ações dentro do modal: localização + trocar cidade em glass */
+/* Ações dentro da página: localização + trocar cidade em glass */
 .wx-painel .tempo-acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .wx-painel .tempo-localizar,.wx-painel .tempo-trocar{font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;
   padding:15px 22px;min-height:56px;border-radius:999px;text-align:center;color:#eaf3ff;
@@ -2491,18 +2490,26 @@ body.wx-modal-aberto{overflow:hidden}
 /* Skeleton da faixa enquanto busca */
 .tempo-mini-estatica .tempo-mini-condicao{position:relative}
 @media(max-width:400px){
-  .wx-conteudo{padding:13px 13px calc(18px + env(safe-area-inset-bottom));gap:12px}
+  .wx-conteudo{padding:calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));gap:13px}
   .wx-hero{min-height:178px}
   .wx-orbe{width:88px;height:88px;right:6%}
   .wx-metrica{padding:15px 14px;gap:10px;min-height:78px}
   .wx-metrica-texto strong{font-size:18.5px}
   .wx-metrica-texto small{font-size:12px}
   .wx-sol-parte .wx-metrica-texto strong{font-size:15.5px}
-  .wx-dias{grid-template-columns:repeat(6,1fr)}
   .wx-dia-icone{width:32px;height:32px}.wx-dia-icone .tempo-icone{width:32px;height:32px}
   .wx-painel .tempo-acoes{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
-  .wx-backdrop,.wx-painel,.wx-sol-orbe,.wx-sol-orbe::before,.wx-nuvem-cena,
+  .wx-pagina,.wx-sol-orbe,.wx-sol-orbe::before,.wx-nuvem-cena,
   .wx-estrelas i,.wx-chuva i,.wx-relampago,.wx-atualizar.girando .wx-atualizar-icone{animation:none}
+}
+
+/* v42: cabeçalho da página do clima em telas estreitas (~390px) */
+@media(max-width:480px){
+  .wx-cab-icone{display:none}
+  .wx-voltar{padding:12px 24px}
+  .wx-cab-texto strong{font-size:20px;white-space:nowrap}
+  .wx-card-topo h3{font-size:15px}
+  .wx-ver-mais{padding:9px 17px;flex:none}
 }

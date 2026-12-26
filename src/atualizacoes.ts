@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v41-atualizacoes';
-export const VERSAO_ATUAL = 'v41';
+export const VERSAO_CENTRAL = 'central-v42-atualizacoes';
+export const VERSAO_ATUAL = 'v42';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'Clima & Tempo novo: toque na faixa do calendário e abre um painel ' +
-    'premium com temperatura gigante, próximos dias, umidade, vento, ' +
-    'UV e nascer/pôr do sol. O céu muda sozinho: sol de dia, pôr do ' +
-    'sol à tarde, noite estrelada e chuva animada quando chove.',
+    'Clima & Tempo ganhou página própria: toque na faixa do calendário ' +
+    'e o tempo abre em tela cheia, com espaço de verdade — temperatura ' +
+    'gigante, próximas horas, próximos dias, umidade, vento e UV. ' +
+    'Botão Voltar (ou o voltar do celular) retorna ao calendário.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v42',
+    data: '26/12/2026',
+    emoji: '🌦️',
+    titulo: 'Clima & Tempo em página própria',
+    resumo: 'Toque na faixa do tempo e ele abre em tela cheia, sem espremer no calendário.',
+    itens: [
+      'O painel do tempo saiu de dentro do calendário: agora é uma página dedicada, em tela cheia, com respiro para tudo',
+      'Botão Voltar bem visível no topo — e o botão voltar do celular também retorna ao calendário, no mesmo mês e na mesma posição',
+      'Tudo do Clima & Tempo continua: céu que muda pela hora, próximas horas deslizando, próximos dias, métricas, alertas e Atualizar Dados',
+      'A faixa compacta no calendário segue igual, sem ocupar a tela',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v41',
     data: '26/12/2026',
     emoji: '🌦️',
@@ -49,7 +63,6 @@ export const HISTORICO: VersaoApp[] = [
       'Alertas inteligentes de calor extremo, UV alto, chuva forte e vento — só quando o clima real pede; no trabalho, o alerta lembra de se hidratar',
       'Botão Atualizar Dados busca o tempo na hora; abrir o painel também atualiza sozinho',
     ],
-    destaque: true,
   },
   {
     versao: 'v40',
