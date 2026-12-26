@@ -2513,3 +2513,99 @@ body.wx-pagina-aberta{overflow:hidden}
   .wx-card-topo h3{font-size:15px}
   .wx-ver-mais{padding:9px 17px;flex:none}
 }
+
+/* ===== v43: proporções da referência + responsividade real =====
+   Print do Geovane (v42): cards inflados, bússola sobre o vento,
+   selo UV vazando, Nascer/Pôr cortado, cabeçalho sobre o conteúdo.
+   Escala compacta fiel à referência dele; testado p/ 360/390/412. */
+.wx-painel{width:min(600px,100%)}
+.wx-conteudo{gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))}
+.wx-cabecalho{top:calc(8px + env(safe-area-inset-top));gap:10px;padding:10px 14px;border-radius:20px;
+  background:rgba(8,28,56,.9);box-shadow:0 10px 28px rgba(0,8,26,.45),inset 0 1px 0 rgba(190,222,255,.18)}
+.wx-cab-icone{order:1;width:38px;height:38px}
+.wx-cab-icone .tempo-icone{width:38px;height:38px}
+.wx-cab-texto{order:2}
+.wx-cab-texto strong{font-size:19px;white-space:nowrap}
+.wx-cab-texto small{font-size:13px}
+.wx-voltar{order:3;margin-left:auto;padding:10px 20px;min-height:42px;font-size:14px}
+.wx-cena{height:384px}
+.wx-orbe{right:8%;top:122px;width:92px;height:92px}
+.wx-periodo-tarde .wx-sol-orbe{top:148px}
+.wx-periodo-por-do-sol .wx-sol-orbe{top:182px;width:104px;height:104px}
+.wx-periodo-amanhecer .wx-sol-orbe{top:176px}
+.wx-lua{width:68px;height:68px;top:112px}
+.wx-nuvem-cena.c1{right:3%;top:198px;width:112px;height:38px}
+.wx-nuvem-cena.c1::before{width:54px;height:54px;top:-28px}
+.wx-nuvem-cena.c1::after{width:38px;height:38px;top:-19px}
+.wx-hero{gap:5px;padding:4px 6px 0;min-height:166px}
+.wx-hero-temp{font-size:clamp(72px,20vw,94px)}
+.wx-hero-sensacao{font-size:15px}
+.wx-hero-pill{gap:8px;padding:8px 18px;font-size:14.5px}
+.wx-hero-pill .tempo-icone{width:22px;height:22px}
+.wx-hero-atualizado{font-size:12px}
+.wx-alerta{gap:10px;padding:12px 15px;border-radius:18px}
+.wx-alerta strong{font-size:14.5px}
+.wx-alerta small{font-size:13px}
+.wx-card{border-radius:21px;padding:14px 14px 12px}
+.wx-card-topo{gap:10px;margin-bottom:10px}
+.wx-card-topo h3{font-size:14.5px;white-space:nowrap}
+.wx-card-topo small{font-size:12px;flex:none}
+.wx-ver-mais{padding:8px 16px;min-height:38px;font-size:12.5px;flex:none}
+.wx-hora{flex-basis:56px;gap:2px;padding:9px 3px 8px;border-radius:16px}
+.wx-hora small{font-size:11.5px}
+.wx-hora strong{font-size:16px}
+.wx-hora-icone,.wx-hora-icone .tempo-icone{width:30px;height:30px}
+.wx-dia{gap:2px;padding:10px 1px 9px;border-radius:17px}
+.wx-dia small{font-size:12.5px}
+.wx-dia strong{font-size:16px}
+.wx-dia-icone,.wx-dia-icone .tempo-icone{width:33px;height:33px}
+.wx-metricas{gap:10px}
+.wx-metrica{gap:9px;padding:13px 14px;min-height:68px;border-radius:20px;overflow:hidden}
+.wx-metrica-icone{width:27px;height:27px}
+.wx-metrica-icone svg{width:26px;height:26px}
+.wx-metrica-texto{flex:1;gap:1px}
+.wx-metrica-texto small{font-size:11.5px}
+.wx-metrica-texto strong{font-size:17.5px}
+.wx-uv-selo{margin-left:4px;padding:3px 9px;font-size:10.5px;vertical-align:2px}
+.wx-bussola{width:36px;height:36px}
+.wx-bussola-seta{font-size:12px}
+.wx-bussola small{font-size:9px}
+.wx-metrica-sol{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;padding:11px 10px}
+.wx-sol-parte{flex-direction:column;justify-content:center;gap:2px;text-align:center}
+.wx-sol-parte .wx-metrica-icone,.wx-sol-parte .wx-metrica-icone svg{width:21px;height:21px}
+.wx-sol-parte .wx-metrica-texto{justify-items:center;gap:0}
+.wx-sol-parte .wx-metrica-texto small{font-size:10px}
+.wx-sol-parte .wx-metrica-texto strong{font-size:15px}
+.wx-atualizar{gap:12px;padding:13px 24px;min-height:62px}
+.wx-atualizar-icone{font-size:26px}
+.wx-atualizar-texto strong{font-size:16.5px}
+.wx-atualizar-texto small{font-size:12.5px}
+.wx-painel .tempo-acoes{gap:10px}
+.wx-painel .tempo-localizar,.wx-painel .tempo-trocar{padding:12px 16px;min-height:50px;font-size:13px;line-height:1.3}
+@media(max-width:480px){
+  .wx-cab-icone{display:grid}
+  .wx-voltar{padding:10px 20px}
+  .wx-cab-texto strong{font-size:19px}
+  .wx-card-topo h3{font-size:14.5px}
+  .wx-ver-mais{padding:8px 16px}
+}
+@media(max-width:400px){
+  .wx-conteudo{padding:calc(10px + env(safe-area-inset-top)) 12px calc(22px + env(safe-area-inset-bottom));gap:11px}
+  .wx-hero{min-height:156px}
+  .wx-orbe{width:84px;height:84px;right:6%}
+  .wx-metrica{padding:12px;gap:8px;min-height:64px}
+  .wx-metrica-icone{width:24px;height:24px}
+  .wx-metrica-icone svg{width:23px;height:23px}
+  .wx-metrica-texto strong{font-size:16.5px}
+  .wx-metrica-texto small{font-size:11px}
+  .wx-bussola{width:34px;height:34px}
+  .wx-sol-parte .wx-metrica-texto strong{font-size:14.5px}
+  .wx-dia-icone,.wx-dia-icone .tempo-icone{width:30px;height:30px}
+  .wx-painel .tempo-acoes{grid-template-columns:1fr 1fr}
+  .wx-cabecalho{gap:8px;padding:9px 12px}
+  .wx-cab-icone,.wx-cab-icone .tempo-icone{width:34px;height:34px}
+  .wx-cab-texto strong{font-size:17.5px}
+  .wx-cab-texto small{font-size:12px}
+  .wx-voltar{padding:9px 17px;min-height:40px;font-size:13.5px}
+}
+@media(max-width:400px){.wx-card-topo h3{font-size:13.5px}.wx-ver-mais{padding:8px 14px;font-size:12px}}

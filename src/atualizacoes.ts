@@ -10,16 +10,15 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v42-atualizacoes';
-export const VERSAO_ATUAL = 'v42';
+export const VERSAO_CENTRAL = 'central-v43-atualizacoes';
+export const VERSAO_ATUAL = 'v43';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'Clima & Tempo ganhou página própria: toque na faixa do calendário ' +
-    'e o tempo abre em tela cheia, com espaço de verdade — temperatura ' +
-    'gigante, próximas horas, próximos dias, umidade, vento e UV. ' +
-    'Botão Voltar (ou o voltar do celular) retorna ao calendário.',
+    'A página Clima & Tempo foi ajustada para caber certinho no celular: ' +
+    'cards proporcionais, nada cortado nem sobreposto — vento, UV, ' +
+    'nascer e pôr do sol agora aparecem inteiros em qualquer tela.',
 };
 
 interface VersaoApp {
@@ -36,6 +35,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v43',
+    data: '26/12/2026',
+    emoji: '🌦️',
+    titulo: 'Clima & Tempo responsivo de verdade',
+    resumo: 'Página do tempo nas proporções certas: nada cortado, nada sobreposto.',
+    itens: [
+      'Cards de métricas compactos e proporcionais, como no modelo aprovado',
+      'Vento com a bússola sem sobrepor, selo do UV dentro do card e nascer/pôr do sol inteiros',
+      'Cabeçalho firme no topo sem cobrir o conteúdo ao rolar',
+      'Conferido para telas de 360, 390 e 412px de largura',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v42',
     data: '26/12/2026',
     emoji: '🌦️',
@@ -47,7 +60,6 @@ export const HISTORICO: VersaoApp[] = [
       'Tudo do Clima & Tempo continua: céu que muda pela hora, próximas horas deslizando, próximos dias, métricas, alertas e Atualizar Dados',
       'A faixa compacta no calendário segue igual, sem ocupar a tela',
     ],
-    destaque: true,
   },
   {
     versao: 'v41',

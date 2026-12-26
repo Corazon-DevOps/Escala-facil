@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v42-pagina-clima';
+export const VERSAO_TEMPO = 'tempo-v43-responsivo';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -552,7 +552,7 @@ function paginaClimaHtml(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote:
   const dias = pacote.dias.slice(0, 14);
   const diasHtml = `
     <section class="wx-card" aria-label="Previsão para os próximos dias">
-      <header class="wx-card-topo"><h3>📅 Previsão para os próximos dias</h3>
+      <header class="wx-card-topo"><h3>Previsão para os próximos dias</h3>
         ${dias.length > 6 ? `<button type="button" class="wx-ver-mais" data-wx-ver-mais aria-expanded="${verMaisAberto}">${verMaisAberto ? 'Ver menos ‹' : 'Ver mais ›'}</button>` : ''}</header>
       <div class="wx-dias">${dias.map((d, i) => `
         <button type="button" class="wx-dia${d.iso === (diaSelecionadoIso || isoHoje) ? ' selecionado' : ''}${i >= 6 ? ' wx-dia-extra' : ''}"
