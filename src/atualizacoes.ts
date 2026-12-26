@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v35-atualizacoes';
-export const VERSAO_ATUAL = 'v35';
+export const VERSAO_CENTRAL = 'central-v36-atualizacoes';
+export const VERSAO_ATUAL = 'v36';
 
 export const AVISO_NOVIDADES = {
-  titulo: `🌡️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
+  titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O tempo agora é em tempo real: temperatura do momento, sensação ' +
-    'térmica, próximas horas e alerta de calor. Em dia de trabalho com ' +
-    'onda de calor, o app avisa para se hidratar. E ao tocar num dia do ' +
-    'calendário, você vê o tempo daquele dia antes de marcar compromisso.',
+    'O cartão do tempo ficou minimalista: uma faixa compacta com a ' +
+    'temperatura de agora, sem ocupar a tela. Tocou nela, abrem os ' +
+    'detalhes completos — próximas horas, umidade, vento, UV e sol. ' +
+    'O alerta de hidratação em dia de trabalho com calor continua.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,20 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v36',
+    data: '26/12/2026',
+    emoji: '🌦️',
+    titulo: 'Tempo minimalista: detalhes só ao tocar',
+    resumo: 'Faixa compacta no calendário; a previsão completa abre no toque.',
+    itens: [
+      'O cartão do tempo virou uma faixa elegante e compacta: cidade, temperatura de agora, sensação e chance de chuva, sem ocupar a tela',
+      'Tocou na faixa: abrem os detalhes sofisticados — próximas horas, umidade, vento, índice UV, nascer e pôr do sol',
+      'Botões de usar minha localização e trocar cidade ficam dentro dos detalhes',
+      'Tempo em tempo real, alerta de hidratação no calor e tempo do dia clicado continuam como estavam',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v35',
     data: '26/12/2026',
     emoji: '🌡️',
@@ -46,7 +60,6 @@ export const HISTORICO: VersaoApp[] = [
       'Onda de calor em dia de trabalho? Ao abrir o app, um aviso lembra de beber água e se cuidar no turno',
       'Tocou num dia do calendário: primeiro aparece o tempo daquele dia, depois a opção de marcar banco de horas ou compromisso',
     ],
-    destaque: true,
   },
   {
     versao: 'v34',

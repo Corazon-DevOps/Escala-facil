@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v35-tempo-real';
+export const VERSAO_TEMPO = 'tempo-v36-minimalista';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -31,7 +31,7 @@ interface PacoteTempo { dias:DiaTempo[]; agora?:Agora; horas:HoraTempo[]; buscad
 
 const CIDADE_PADRAO: Cidade = { nome: 'Nova Iguaçu', uf: 'RJ', lat: -22.7592, lon: -43.4511 };
 const CHAVE_CIDADE = 'escala-facil:tempo-cidade';
-const CHAVE_CACHE = 'escala-facil:tempo-cache-v35';
+const CHAVE_CACHE = 'escala-facil:tempo-cache-v36';
 const CACHE_MS = 10 * 60 * 1000; // v35: tempo real, atualiza a cada 10 min
 
 const esc = (s: string) =>
@@ -226,6 +226,7 @@ let pacoteAtual: PacoteTempo | null = null;
 let cidadeAtual: Cidade | null = null;
 let trabalhandoHojeAtual = false;
 let relogioAtualizacao = 0;
+let detalhesAbertos = false; // v36: preserva a expansão na atualização automática
 
 /** Preenche os ícones do calendário (chamado a cada redesenho do mês). */
 export function aplicarTempoNoCalendario() {
@@ -275,14 +276,13 @@ const ROTULO_CALOR=['','Calor forte','Calor excessivo','Calor extremo'];
 function avisoHidratacao(nivel:NivelCalor, sensacao:number, isoHoje:string):string{
   if(!nivel || !trabalhandoHojeAtual) return '';
   try{ if(localStorage.getItem('escala-facil:hidratacao-'+isoHoje)==='ok') return ''; }catch{}
-  const texto = nivel===3
-    ? `Sensação de ${sensacao}° hoje e é dia de trabalho: bebe água antes de sentir sede, procura sombra nas pausas e avisa o supervisor se passar mal.`
-    : nivel===2
-    ? `Sensação de ${sensacao}° hoje e é dia de trabalho: garrafa cheia do lado, gole a cada pausa e protetor antes de sair.`
-    : `Dia de trabalho com sensação de ${sensacao}°: mantém a garrafa cheia e bebe água ao longo do turno.`;
-  return `<div class="tempo-hidratacao nivel-${nivel}" role="alert">
+  const dica = nivel===3 ? 'água antes da sede, sombra nas pausas e avisa o supervisor se passar mal'
+    : nivel===2 ? 'garrafa cheia do lado e gole a cada pausa'
+    : 'garrafa cheia e água ao longo do turno';
+  return `<div class="tempo-hidratacao tempo-hidratacao-mini nivel-${nivel}" role="alert">
     <span class="tempo-hidratacao-icone" aria-hidden="true">💧</span>
-    <span><strong>${ROTULO_CALOR[nivel]} — se hidrata hoje</strong><small>${texto}</small></span>
+    <span class="tempo-hidratacao-texto"><strong>${ROTULO_CALOR[nivel]} — se hidrata hoje</strong>
+    <small>Dia de trabalho, sensação de ${sensacao}°: ${dica}.</small></span>
     <button type="button" class="tempo-hidratacao-ok" data-hidratacao-ok aria-label="Entendi, vou me hidratar">Entendi</button>
   </div>`;
 }
@@ -351,31 +351,48 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
   const stat=(rot:string,val:string)=>`<span class="tempo-stat"><small>${rot}</small><strong>${val}</strong></span>`;
   const horas=pacote.horas.length?`<div class="tempo-horas" aria-label="Previsão das próximas horas">${pacote.horas.map(h=>
     `<span class="tempo-hora"><strong>${h.temp}°</strong><span class="tempo-hora-icone">${iconeTempo(climaDe(h.codigo))}</span><small>${h.rotulo}</small>${h.chuva>=20?`<small class="tempo-hora-chuva">💧${h.chuva}%</small>`:''}</span>`).join('')}</div>`:'';
+  const condicao=ROTULO[clima].charAt(0).toUpperCase()+ROTULO[clima].slice(1);
+  // v36 (pedido do Geovane): faixa MINIMALISTA por padrão; a informação
+  // sofisticada completa só aparece ao tocar na faixa.
   return `
-  <div class="tempo-cartao tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}" role="status"
-    aria-label="Tempo agora em ${esc(cidade.nome)}: ${tempAgora} graus, ${ROTULO[clima]}, sensação de ${sensacao} graus">
-    <div class="tempo-cena" aria-hidden="true"><span class="tempo-cena-sol"></span><span class="tempo-cena-nuvem n1"></span><span class="tempo-cena-nuvem n2"></span><span class="tempo-cena-montanha"></span></div>
+  <div class="tempo-cartao tempo-mini tempo-fundo-${clima}${detalhesAbertos?' aberto':''}" data-versao="${VERSAO_TEMPO}">
     ${avisoHidratacao(nivel,sensacao,isoHoje)}
-    <div class="tempo-topo">
-      <span class="tempo-cartao-meio">
-        <small class="tempo-onde">${onde}${cidade.uf?`/${esc(cidade.uf)}`:''} · ${ehHoje?'agora':'próximo dia'} · atualizado ${atualizado}</small>
-        <strong class="tempo-agora-num">${tempAgora}°</strong>
-        <span class="tempo-condicao">${ROTULO[clima].charAt(0).toUpperCase()+ROTULO[clima].slice(1)} · sensação térmica de ${sensacao}°</span>
-        ${nivel?`<span class="tempo-alerta-calor nivel-${nivel}">🌡️ ${ROTULO_CALOR[nivel]} · máxima de ${dia.max}° hoje</span>`:''}
+    <button type="button" class="tempo-mini-faixa" data-tempo-expandir
+      aria-expanded="${detalhesAbertos}" aria-controls="tempo-detalhes"
+      aria-label="Tempo agora em ${esc(cidade.nome)}: ${tempAgora} graus, ${ROTULO[clima]}, sensação de ${sensacao} graus. Tocar para ver os detalhes">
+      <span class="tempo-mini-icone">${iconeTempo(clima)}</span>
+      <span class="tempo-mini-meio">
+        <small class="tempo-mini-onde">${onde}${cidade.uf?`/${esc(cidade.uf)}`:''} · ${ehHoje?'agora':'próximo dia'}</small>
+        <span class="tempo-mini-condicao">${condicao} · sensação ${sensacao}°</span>
+        <small class="tempo-mini-sub">${dia.min}°–${dia.max}° · chuva ${dia.chuva}%${nivel?` · 🌡️ ${ROTULO_CALOR[nivel].toLowerCase()}`:''}</small>
       </span>
-      <span class="tempo-cartao-icone">${iconeTempo(clima,true)}</span>
+      <span class="tempo-mini-num">${tempAgora}°</span>
+      <span class="tempo-mini-seta" aria-hidden="true">⌄</span>
+    </button>
+    <div class="tempo-detalhes" id="tempo-detalhes" ${detalhesAbertos?'':'hidden'}>
+      <div class="tempo-cena" aria-hidden="true"><span class="tempo-cena-sol"></span><span class="tempo-cena-nuvem n1"></span><span class="tempo-cena-nuvem n2"></span><span class="tempo-cena-montanha"></span></div>
+      <div class="tempo-topo">
+        <span class="tempo-cartao-meio">
+          <small class="tempo-onde">${onde}${cidade.uf?`/${esc(cidade.uf)}`:''} · ${ehHoje?'agora':'próximo dia'} · atualizado ${atualizado}</small>
+          <strong class="tempo-agora-num">${tempAgora}°</strong>
+          <span class="tempo-condicao">${condicao} · sensação térmica de ${sensacao}°</span>
+          ${nivel?`<span class="tempo-alerta-calor nivel-${nivel}">🌡️ ${ROTULO_CALOR[nivel]} · máxima de ${dia.max}° hoje</span>`:''}
+        </span>
+        <span class="tempo-cartao-icone">${iconeTempo(clima,true)}</span>
+      </div>
+      ${horas}
+      <div class="tempo-stats">
+        ${stat('mínima / máxima',`${dia.min}° / ${dia.max}°`)}
+        ${stat('chance de chuva',dia.chuva+'%')}
+        ${agora?stat('umidade',agora.umidade+'%'):''}
+        ${agora?stat('vento',agora.vento+' km/h'):''}
+        ${dia.uv!=null?stat('índice UV',String(dia.uv).replace('.',',')):''}
+        ${dia.nascer?stat('nascer do sol',dia.nascer):''}
+        ${dia.por?stat('pôr do sol',dia.por):''}
+      </div>
+      ${acoesCartao(cidade)}
+      <button type="button" class="tempo-fechar-detalhes" data-tempo-fechar>fechar detalhes</button>
     </div>
-    ${horas}
-    <div class="tempo-stats">
-      ${stat('mínima / máxima',`${dia.min}° / ${dia.max}°`)}
-      ${stat('chance de chuva',dia.chuva+'%')}
-      ${agora?stat('umidade',agora.umidade+'%'):''}
-      ${agora?stat('vento',agora.vento+' km/h'):''}
-      ${dia.uv!=null?stat('índice UV',String(dia.uv).replace('.',',')):''}
-      ${dia.nascer?stat('nascer do sol',dia.nascer):''}
-      ${dia.por?stat('pôr do sol',dia.por):''}
-    </div>
-    ${acoesCartao(cidade)}
   </div>`;
 }
 
@@ -383,42 +400,47 @@ function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: Paco
 // a melhoria nunca mais fica invisível esperando a API responder.
 function cartaoCarregando(cidade: Cidade): string {
   return `
-  <div class="tempo-cartao tempo-fundo-sol-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
+  <div class="tempo-cartao tempo-mini tempo-fundo-sol-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
     aria-label="Buscando a previsão do tempo">
-    <span class="tempo-cartao-icone">${iconeTempo('sol-nuvem', true)}</span>
-    <span class="tempo-cartao-meio">
-      <small>${esc(cidade.nome)}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · hoje</small>
-      <strong class="tempo-carregando">Buscando o tempo…</strong>
-      <small class="tempo-cartao-min">sol ou chuva na sua folga, já já aparece</small>
-    </span>
-    ${acoesCartao(cidade)}
+    <div class="tempo-mini-faixa tempo-mini-estatica">
+      <span class="tempo-mini-icone">${iconeTempo('sol-nuvem')}</span>
+      <span class="tempo-mini-meio">
+        <small class="tempo-mini-onde">${esc(cidade.nome)}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · hoje</small>
+        <span class="tempo-mini-condicao">Buscando o tempo…</span>
+        <small class="tempo-mini-sub">sol ou chuva na sua folga, já já aparece</small>
+      </span>
+    </div>
   </div>`;
 }
 
 function cartaoErro(cidade: Cidade): string {
   return `
-  <div class="tempo-cartao tempo-fundo-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
+  <div class="tempo-cartao tempo-mini tempo-fundo-nuvem" data-versao="${VERSAO_TEMPO}" role="status"
     aria-label="Previsão do tempo indisponível agora">
-    <span class="tempo-cartao-icone">${iconeTempo('nuvem', true)}</span>
-    <span class="tempo-cartao-meio">
-      <small>previsão do tempo</small>
-      <strong class="tempo-carregando">Não consegui puxar o tempo agora</strong>
-      <small class="tempo-cartao-min">confere a internet e tenta de novo — ou usa sua localização pra puxar o clima certinho de onde você está</small>
-    </span>
-    <span class="tempo-acoes">
-      <button type="button" class="tempo-localizar" data-tempo-localizar>📍 usar minha localização</button>
-      <button type="button" class="tempo-trocar" data-tempo-tentar>tentar de novo</button>
-      <button type="button" class="tempo-trocar" data-tempo-trocar
-        aria-label="Trocar a cidade da previsão">trocar cidade</button>
-    </span>
-    <p class="tempo-status" data-tempo-status role="alert" hidden></p>
-    <form class="tempo-busca" data-tempo-busca hidden>
-      <label>Qual é a sua cidade?
-        <input type="text" name="cidade" autocomplete="off" placeholder="Ex.: Nova Iguaçu" maxlength="60" />
-      </label>
-      <div class="tempo-busca-resultados" data-tempo-resultados></div>
-      <p class="tempo-busca-erro" data-tempo-erro role="alert" hidden></p>
-    </form>
+    <div class="tempo-mini-faixa tempo-mini-estatica">
+      <span class="tempo-mini-icone">${iconeTempo('nuvem')}</span>
+      <span class="tempo-mini-meio">
+        <small class="tempo-mini-onde">previsão do tempo</small>
+        <span class="tempo-mini-condicao">Não consegui puxar o tempo agora</span>
+        <small class="tempo-mini-sub">confere a internet e tenta de novo — ou usa sua localização</small>
+      </span>
+    </div>
+    <div class="tempo-mini-erro-acoes">
+      <span class="tempo-acoes">
+        <button type="button" class="tempo-localizar" data-tempo-localizar>📍 usar minha localização</button>
+        <button type="button" class="tempo-trocar" data-tempo-tentar>tentar de novo</button>
+        <button type="button" class="tempo-trocar" data-tempo-trocar
+          aria-label="Trocar a cidade da previsão">trocar cidade</button>
+      </span>
+      <p class="tempo-status" data-tempo-status role="alert" hidden></p>
+      <form class="tempo-busca" data-tempo-busca hidden>
+        <label>Qual é a sua cidade?
+          <input type="text" name="cidade" autocomplete="off" placeholder="Ex.: Nova Iguaçu" maxlength="60" />
+        </label>
+        <div class="tempo-busca-resultados" data-tempo-resultados></div>
+        <p class="tempo-busca-erro" data-tempo-erro role="alert" hidden></p>
+      </form>
+    </div>
   </div>`;
 }
 
@@ -455,6 +477,17 @@ async function nomeDaCoordenada(lat: number, lon: number): Promise<{ nome: strin
 }
 
 function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
+  const faixa = raiz.querySelector<HTMLButtonElement>('[data-tempo-expandir]');
+  const detalhes = raiz.querySelector<HTMLElement>('#tempo-detalhes');
+  const alternar = (abrir: boolean) => {
+    detalhesAbertos = abrir;
+    if (detalhes) detalhes.hidden = !abrir;
+    faixa?.setAttribute('aria-expanded', String(abrir));
+    raiz.querySelector('.tempo-mini')?.classList.toggle('aberto', abrir);
+  };
+  faixa?.addEventListener('click', () => alternar(!detalhesAbertos));
+  raiz.querySelector<HTMLButtonElement>('[data-tempo-fechar]')
+    ?.addEventListener('click', () => { alternar(false); faixa?.focus(); });
   raiz.querySelector<HTMLButtonElement>('[data-hidratacao-ok]')?.addEventListener('click', (e) => {
     try { localStorage.setItem('escala-facil:hidratacao-' + isoHoje, 'ok'); } catch {}
     (e.currentTarget as HTMLElement).closest('.tempo-hidratacao')?.remove();

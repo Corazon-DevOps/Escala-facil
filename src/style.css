@@ -2219,3 +2219,55 @@ body.offline-travado{overflow:hidden}
 @media(prefers-reduced-motion:reduce){
   .tempo-cena-sol,.tempo-cena-nuvem,.tempo-alerta-calor,.tempo-hidratacao,.tempo-hidratacao-icone,.dia-tempo{animation:none}
 }
+
+/* ---- v36: cartão do tempo MINIMALISTA (detalhes só ao tocar) ---- */
+.tempo-mini{display:grid;gap:0;padding:0;border-radius:20px;margin:0 0 14px}
+.tempo-mini-faixa{position:relative;z-index:1;display:flex;align-items:center;gap:13px;width:100%;
+  font:inherit;text-align:left;cursor:pointer;color:inherit;background:transparent;border:none;
+  padding:13px 18px;min-height:68px;box-sizing:border-box}
+button.tempo-mini-faixa:active{transform:scale(.995)}
+.tempo-mini-icone{display:grid;place-items:center;flex:none;width:46px;height:46px}
+.tempo-mini-meio{display:grid;gap:0;flex:1;min-width:0}
+.tempo-mini-onde{color:var(--muted);font-weight:700;font-size:12.5px;letter-spacing:.03em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tempo-mini-condicao{font-weight:700;font-size:15.5px;line-height:1.25;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tempo-mini-sub{color:var(--muted);font-weight:600;font-size:12.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tempo-mini-num{flex:none;font-family:Fraunces,Georgia,serif;font-size:36px;line-height:1;font-weight:600}
+.tempo-mini-seta{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  background:rgba(255,255,255,.6);font-size:20px;line-height:1;color:var(--teal);
+  transition:transform .35s cubic-bezier(.22,.9,.3,1)}
+.tempo-mini.aberto .tempo-mini-seta{transform:rotate(180deg)}
+.tempo-mini-estatica{cursor:default}
+.tempo-detalhes{position:relative;display:grid;gap:14px;padding:4px 18px 18px;
+  border-top:1px solid rgba(20,102,90,.14);animation:tempo-detalhes-abre .4s cubic-bezier(.22,.9,.3,1) both}
+.tempo-detalhes[hidden]{display:none}
+@keyframes tempo-detalhes-abre{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.tempo-fechar-detalhes{justify-self:center;font:inherit;font-weight:700;font-size:14px;cursor:pointer;
+  padding:13px 30px;min-height:48px;border-radius:999px;text-align:center;
+  border:1.5px solid var(--teal);background:transparent;color:var(--teal);transition:background .2s,transform .15s}
+.tempo-fechar-detalhes:hover{background:rgba(20,102,90,.08)}
+.tempo-fechar-detalhes:active{transform:scale(.97)}
+.tempo-hidratacao-mini{margin:12px 12px 0;padding:11px 14px;border-radius:14px;gap:11px}
+.tempo-hidratacao-mini .tempo-hidratacao-icone{font-size:24px}
+.tempo-hidratacao-mini .tempo-hidratacao-texto{display:grid;gap:1px;flex:1;min-width:0}
+.tempo-hidratacao-mini strong{font-size:15px}
+.tempo-hidratacao-mini small{font-size:13px;line-height:1.4}
+.tempo-hidratacao-mini .tempo-hidratacao-ok{padding:11px 24px;min-height:44px}
+.tempo-mini-erro-acoes{display:grid;gap:10px;padding:0 18px 16px}
+:root[data-tema="escuro"] .tempo-mini-seta{background:rgba(255,255,255,.1)}
+:root[data-tema="escuro"] .tempo-detalhes{border-top-color:rgba(255,255,255,.12)}
+@media(max-width:560px){
+  .tempo-mini-faixa{padding:12px 16px;gap:11px}
+  .tempo-mini-icone{width:42px;height:42px}
+  .tempo-mini-num{font-size:32px}
+  .tempo-mini-condicao{font-size:14.5px}
+  .tempo-detalhes{padding:4px 16px 16px}
+  .tempo-hidratacao-mini{flex-wrap:nowrap}
+  .tempo-hidratacao-mini .tempo-hidratacao-ok{flex-basis:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  .tempo-detalhes{animation:none}
+  .tempo-mini-seta{transition:none}
+}
