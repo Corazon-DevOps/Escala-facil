@@ -2558,3 +2558,205 @@ button.tempo-mini-faixa:active{transform:scale(.995)}
   .tempo-orbe,.tempo-nuvem-ceu,.tempo-estrela,.tempo-chuva-ceu{animation:none}
   .tempo-hora-curva{transition:none}
 }
+
+/* ---- v39: modal do clima REFATORADO — cena viva por hora + condição ----
+   Geovane reprovou a v38 ("o design está ficando cada vez pior"). Nada de
+   remendo: painel novo, limpo como app top de clima. A cena muda sozinha:
+   tarde = sol descendo e céu esquentando; pôr do sol = sol no horizonte,
+   céu laranja/rosa/roxo; noite = céu profundo, lua e estrelas; chuva =
+   gotas em camadas + névoa. Técnico segue oculto atrás de "+ detalhes". */
+.tp-painel{position:relative;overflow:hidden;padding:0!important;gap:0!important;
+  border-top:none!important;border-radius:0 0 26px 26px;color:#fff;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  transition:background 1.2s ease}
+.tp-painel.tp-fase-dia{background:linear-gradient(180deg,#1763c4 0%,#2f8fdd 34%,#55a9e6 62%,#7cc3ee 100%)}
+.tp-painel.tp-fase-amanhecer{background:linear-gradient(180deg,#2c4a8f 0%,#6d7fc0 30%,#e8a37c 62%,#ffd9a0 100%)}
+.tp-painel.tp-fase-tarde{background:linear-gradient(180deg,#1d5fae 0%,#3d86cc 32%,#8fb8dd 60%,#f2c184 100%)}
+.tp-painel.tp-fase-por-do-sol{background:linear-gradient(180deg,#191f4d 0%,#4a2f6e 28%,#9c4a72 52%,#e06a4e 74%,#ffb36b 100%)}
+.tp-painel.tp-fase-crepusculo{background:linear-gradient(180deg,#0b1233 0%,#27305e 34%,#5c4470 62%,#a86a72 100%)}
+.tp-painel.tp-fase-noite{background:linear-gradient(180deg,#03061a 0%,#0a1738 38%,#16294f 72%,#223a63 100%)}
+.tp-painel.tp-clima-nuvem{background:linear-gradient(180deg,#4a5d71 0%,#67798c 40%,#93a5b4 78%,#b8c5cf 100%)}
+.tp-painel.tp-clima-nevoa{background:linear-gradient(180deg,#7d8b96 0%,#9fadb5 45%,#c3cdd2 100%)}
+.tp-painel.tp-clima-chuva{background:linear-gradient(180deg,#22384c 0%,#354f66 40%,#55738c 78%,#7b97ab 100%)}
+.tp-painel.tp-clima-tempestade{background:linear-gradient(180deg,#101a2a 0%,#1e2c42 42%,#354b66 80%,#4f6a86 100%)}
+.tp-painel.tp-clima-chuva.tp-fase-noite,.tp-painel.tp-clima-chuva.tp-fase-crepusculo{
+  background:linear-gradient(180deg,#0a1420 0%,#16283a 45%,#2a4258 100%)}
+.tp-cena{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.tp-sol{position:absolute;width:86px;height:86px;margin:-43px 0 0 -43px;border-radius:50%;
+  background:radial-gradient(circle at 42% 40%,#fff6d8 0%,#ffe08a 30%,#ffcf5c 58%,#ffae3d 84%,rgba(255,174,61,.0) 100%);
+  box-shadow:0 0 60px 26px rgba(255,214,120,.55),0 0 150px 70px rgba(255,190,90,.30);
+  animation:tp-sol-respira 6s ease-in-out infinite;transition:left 1.2s ease,top 1.2s ease}
+.tp-fase-por-do-sol .tp-sol,.tp-fase-amanhecer .tp-sol{width:104px;height:104px;margin:-52px 0 0 -52px;
+  background:radial-gradient(circle at 42% 40%,#fff3d6 0%,#ffcf87 36%,#ff9e57 66%,#ff7a45 86%,rgba(255,122,69,0) 100%);
+  box-shadow:0 0 70px 30px rgba(255,160,90,.6),0 0 180px 90px rgba(255,120,70,.35)}
+.tp-fase-tarde .tp-sol{box-shadow:0 0 64px 28px rgba(255,200,110,.58),0 0 160px 76px rgba(255,170,80,.32)}
+@keyframes tp-sol-respira{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+.tp-lua{position:absolute;width:52px;height:52px;border-radius:50%;
+  background:radial-gradient(circle at 36% 34%,#ffffff,#e6edf9 55%,#b9c7de 100%);
+  box-shadow:0 0 36px 12px rgba(205,224,255,.45),0 0 100px 40px rgba(150,180,240,.22)}
+.tp-lua::after{content:"";position:absolute;left:15px;top:5px;width:42px;height:42px;border-radius:50%;
+  background:rgba(10,23,56,.92)}
+.tp-fase-crepusculo .tp-lua::after{background:rgba(39,48,94,.92)}
+.tp-estrela{position:absolute;border-radius:50%;background:#fff;
+  box-shadow:0 0 6px 1.5px rgba(255,255,255,.8);animation:tp-pisca 3s ease-in-out infinite}
+@keyframes tp-pisca{0%,100%{opacity:.3}50%{opacity:1}}
+.tp-nuvem{position:absolute;border-radius:999px;filter:blur(10px);
+  background:radial-gradient(ellipse at center,rgba(255,255,255,.92),rgba(255,255,255,0) 68%)}
+.tp-nuvem.n1{left:-60px;top:36px;width:230px;height:58px;animation:tp-deriva 26s ease-in-out infinite alternate}
+.tp-nuvem.n2{right:-46px;top:104px;width:190px;height:48px;opacity:.8;animation:tp-deriva 20s ease-in-out infinite alternate-reverse}
+.tp-nuvem.n3{left:22%;top:168px;width:160px;height:40px;opacity:.55;animation:tp-deriva 32s ease-in-out infinite alternate}
+.tp-nuvem.n4{right:12%;top:14px;width:130px;height:34px;opacity:.6;animation:tp-deriva 17s ease-in-out infinite alternate-reverse}
+.tp-fase-noite .tp-nuvem,.tp-fase-crepusculo .tp-nuvem{opacity:.22}
+.tp-fase-por-do-sol .tp-nuvem{background:radial-gradient(ellipse at center,rgba(255,205,170,.9),rgba(255,160,140,0) 68%)}
+.tp-clima-nuvem .tp-nuvem,.tp-clima-chuva .tp-nuvem,.tp-clima-tempestade .tp-nuvem{opacity:.5;
+  background:radial-gradient(ellipse at center,rgba(226,234,242,.9),rgba(226,234,242,0) 68%)}
+@keyframes tp-deriva{from{transform:translateX(0)}to{transform:translateX(38px)}}
+.tp-nuvem-pesada{position:absolute;left:-10%;right:-10%;top:-46px;height:150px;filter:blur(16px);
+  background:radial-gradient(ellipse at 30% 60%,rgba(38,54,72,.95),transparent 62%),
+    radial-gradient(ellipse at 68% 50%,rgba(30,44,60,.95),transparent 60%),
+    radial-gradient(ellipse at 50% 30%,rgba(52,70,90,.9),transparent 66%)}
+.tp-chuva{position:absolute;inset:0;overflow:hidden}
+.tp-gota{position:absolute;top:-90px;width:1.6px;border-radius:99px;transform:rotate(11deg);
+  background:linear-gradient(180deg,transparent,rgba(214,236,255,.85));
+  animation:tp-gota-cai linear infinite}
+.tp-gota.camada-0{opacity:.35;width:1.1px}
+.tp-gota.camada-1{opacity:.6}
+.tp-gota.camada-2{opacity:.9;width:2.1px}
+@keyframes tp-gota-cai{to{transform:rotate(11deg) translateY(640px)}}
+.tp-nevoa-baixa{position:absolute;left:-15%;right:-15%;top:262px;height:120px;filter:blur(18px);
+  background:radial-gradient(ellipse at center,rgba(235,244,250,.55),transparent 68%);
+  animation:tp-deriva 14s ease-in-out infinite alternate}
+.tp-nevoa-baixa.forte{opacity:.95;top:210px;height:170px}
+.tp-nevoa-meio{position:absolute;left:-15%;right:-15%;top:120px;height:100px;filter:blur(20px);
+  background:radial-gradient(ellipse at center,rgba(240,246,250,.6),transparent 68%);
+  animation:tp-deriva 18s ease-in-out infinite alternate-reverse}
+.tp-relampago{position:absolute;inset:0;background:rgba(220,232,255,.85);opacity:0;
+  animation:tp-relampago 7s linear infinite}
+@keyframes tp-relampago{0%,91%,94%,100%{opacity:0}92%{opacity:.5}93%{opacity:.12}95%{opacity:.34}}
+.tp-colinas{position:absolute;left:0;right:0;top:286px;width:100%;height:74px}
+.tp-colina-fundo{fill:rgba(10,34,58,.26)}
+.tp-colina-frente{fill:rgba(6,24,44,.4)}
+.tp-fase-noite .tp-colina-fundo{fill:rgba(2,6,20,.55)}
+.tp-fase-noite .tp-colina-frente{fill:rgba(1,4,14,.72)}
+.tp-fase-por-do-sol .tp-colina-fundo{fill:rgba(58,26,54,.45)}
+.tp-fase-por-do-sol .tp-colina-frente{fill:rgba(34,16,40,.62)}
+.tp-conteudo{position:relative;z-index:1;display:grid;gap:14px;
+  padding:8px clamp(16px,5vw,22px) 22px}
+.tp-hero{display:grid;justify-items:center;text-align:center;gap:1px;
+  padding:30px 12px 26px;min-height:252px;align-content:start;
+  text-shadow:0 2px 22px rgba(4,26,54,.45)}
+.tp-cidade{font-size:19px;font-weight:600;letter-spacing:.01em}
+.tp-temp{font-size:clamp(88px,26vw,116px);font-weight:200;line-height:1.02;letter-spacing:-.035em;
+  margin-left:.08em}
+.tp-condicao{font-size:17.5px;font-weight:600}
+.tp-minmax{font-size:15.5px;font-weight:550;opacity:.95;margin-top:3px}
+.tp-calor{margin-top:12px;font-size:13.5px;font-weight:700;padding:9px 20px;border-radius:999px;
+  background:rgba(255,122,45,.34);border:1px solid rgba(255,205,160,.65);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tp-vidro{background:rgba(255,255,255,.19);border:1px solid rgba(255,255,255,.30);
+  border-radius:22px;padding:17px 19px;
+  backdrop-filter:blur(20px) saturate(1.45);-webkit-backdrop-filter:blur(20px) saturate(1.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 16px 34px rgba(4,26,54,.18)}
+.tp-resumo{display:grid;gap:12px}
+.tp-resumo-texto{font-size:15.5px;line-height:1.55;font-weight:520}
+.tp-faixa{display:flex;align-items:center;gap:12px}
+.tp-faixa small{font-weight:700;font-size:14px;white-space:nowrap}
+.tp-trilho{position:relative;flex:1;height:6px;border-radius:999px;background:rgba(6,30,58,.4)}
+.tp-trilho i{position:absolute;top:0;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,#57c8ff,#7ee0b8 34%,#ffd166 66%,#ff8a4c)}
+.tp-trilho.faixa{background:linear-gradient(90deg,#57c8ff,#7ee0b8 34%,#ffd166 66%,#ff8a4c)}
+.tp-trilho.faixa i{top:50%;width:14px;height:14px;background:#fff;transform:translate(-50%,-50%);
+  border:2.5px solid rgba(16,52,96,.4);box-shadow:0 2px 8px rgba(0,0,0,.32)}
+.tp-atualizado{font-size:12.5px;opacity:.82;font-weight:600}
+.tp-secao-cabeca{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.tp-secao-cabeca h3{margin:0;font-size:12.5px;font-weight:750;letter-spacing:.09em;
+  text-transform:uppercase;opacity:.88}
+.tp-secao-cabeca small{font-size:12.5px;opacity:.8;font-weight:650}
+.tp-horas{display:flex;gap:2px;overflow-x:auto;scroll-snap-type:x proximity;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;
+  scrollbar-width:none;margin:0 -6px;padding:2px 6px 4px;
+  -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.tp-horas::-webkit-scrollbar{display:none}
+.tp-hora{flex:0 0 60px;scroll-snap-align:start;display:grid;justify-items:center;gap:3px;
+  padding:10px 0 8px;border-radius:16px}
+.tp-hora.agora{background:rgba(255,255,255,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.tp-hora small{font-size:13px;font-weight:650;opacity:.92}
+.tp-hora-icone{width:34px;height:34px;display:grid;place-items:center}
+.tp-hora strong{font-size:16.5px;font-weight:700}
+.tp-hora-chuva{font-size:11.5px;color:#cfeaff;font-weight:700}
+.tp-hora-chuva.vazia{opacity:0}
+.tp-mais{justify-self:center;font:inherit;font-weight:750;font-size:15px;cursor:pointer;
+  padding:15px 42px;min-height:54px;border-radius:999px;text-align:center;color:#fff;
+  border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.20);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45);transition:background .2s,transform .15s;
+  -webkit-tap-highlight-color:transparent}
+.tp-mais:hover{background:rgba(255,255,255,.32)}
+.tp-mais:active{transform:scale(.97)}
+.tp-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;overflow:hidden}
+.tp-stats[hidden]{display:none}
+.tp-stat{position:relative;display:grid;gap:2px;align-content:start;
+  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.30);
+  border-radius:20px;padding:16px 18px;min-height:86px;box-sizing:border-box;
+  backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36)}
+.tp-stat small{font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.tp-stat strong{font-size:21px;font-weight:650;letter-spacing:-.01em}
+.tp-medidor{display:block;height:6px;border-radius:99px;background:rgba(6,30,58,.4);
+  margin-top:9px;overflow:hidden}
+.tp-medidor i{display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#8fd8ff,#2f9bff)}
+.tp-uv{position:relative;display:block;height:7px;border-radius:99px;margin-top:11px;
+  background:linear-gradient(90deg,#57d977,#ffd166 42%,#ff8a4c 68%,#ff4d4d 86%,#b45cff)}
+.tp-uv i{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:#fff;
+  border:2px solid rgba(16,52,96,.4);transform:translate(-50%,-50%);box-shadow:0 2px 7px rgba(0,0,0,.3)}
+.tp-vento-dir{position:absolute;right:16px;top:50%;width:36px;height:36px;border-radius:50%;
+  transform:translateY(-50%);border:1.5px solid rgba(255,255,255,.55);background:rgba(6,30,58,.28)}
+.tp-vento-dir i{position:absolute;left:50%;top:50%;width:3px;height:25px;border-radius:99px;
+  background:linear-gradient(180deg,#ff5a3c 50%,#fff 50%);margin:-12.5px 0 0 -1.5px}
+.tp-dias{list-style:none;margin:0;padding:0;display:grid}
+.tp-dia{display:grid;grid-template-columns:54px 36px minmax(0,1fr);align-items:center;gap:12px;
+  padding:11px 0}
+.tp-dia+.tp-dia{border-top:1px solid rgba(255,255,255,.22)}
+.tp-dia-quando{display:grid;gap:0}
+.tp-dia-quando strong{font-size:15px;text-transform:capitalize}
+.tp-dia-quando small{font-size:12px;opacity:.8;font-weight:600}
+.tp-dia-icone{width:34px;height:34px;display:grid;place-items:center}
+.tp-dia-barra{display:flex;align-items:center;gap:11px;min-width:0}
+.tp-dia-barra small{font-size:14px;font-weight:650;opacity:.88}
+.tp-dia-barra strong{font-size:16px}
+.tp-painel .tempo-acoes{justify-content:center}
+.tp-painel .tempo-localizar{background:#fff;color:#14508c;border-color:#fff;
+  padding:14px 30px;min-height:52px}
+.tp-painel .tempo-trocar{border-color:rgba(255,255,255,.65);color:#fff;
+  background:rgba(255,255,255,.16);padding:14px 30px;min-height:52px;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tp-painel .tempo-trocar:hover{background:rgba(255,255,255,.28)}
+.tp-painel .tempo-status{color:#ffe1c9;text-align:center}
+.tp-painel .tempo-busca label{color:#fff}
+.tp-painel .tempo-cidade-opcao{background:rgba(255,255,255,.92)}
+.tp-fechar{justify-self:center;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;
+  padding:14px 36px;min-height:52px;border-radius:999px;text-align:center;color:#fff;
+  border:1px solid rgba(255,255,255,.55);background:transparent;
+  transition:background .2s,transform .15s;-webkit-tap-highlight-color:transparent}
+.tp-fechar:hover{background:rgba(255,255,255,.18)}
+.tp-fechar:active{transform:scale(.97)}
+.tp-painel.animando .tp-conteudo>*{animation:tp-sobe .6s cubic-bezier(.22,.9,.26,1) both}
+.tp-painel.animando .tp-conteudo>*:nth-child(2){animation-delay:.06s}
+.tp-painel.animando .tp-conteudo>*:nth-child(3){animation-delay:.12s}
+.tp-painel.animando .tp-conteudo>*:nth-child(4){animation-delay:.18s}
+.tp-painel.animando .tp-conteudo>*:nth-child(n+5){animation-delay:.24s}
+@keyframes tp-sobe{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media(max-width:380px){
+  .tp-temp{font-size:82px}
+  .tp-hero{min-height:232px;padding-top:24px}
+  .tp-dia{grid-template-columns:48px 32px minmax(0,1fr);gap:9px}
+  .tp-mais{width:100%;padding:15px 30px}
+  .tp-stat{padding:14px 15px;min-height:80px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tp-sol,.tp-nuvem,.tp-estrela,.tp-gota,.tp-nevoa-baixa,.tp-nevoa-meio,.tp-relampago{animation:none}
+  .tp-painel.animando .tp-conteudo>*{animation:none}
+  .tp-painel{transition:none}
+}
+.tempo-lua-icone{fill:#e8eef9;filter:drop-shadow(0 0 6px rgba(205,224,255,.65))}

@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v38-atualizacoes';
-export const VERSAO_ATUAL = 'v38';
+export const VERSAO_CENTRAL = 'central-v39-atualizacoes';
+export const VERSAO_ATUAL = 'v39';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O tempo ganhou visual de app avançado: céu vivo conforme o clima ' +
-    'e a hora, vidro fosco, curva de temperatura nas próximas horas e ' +
-    'barras de mínima e máxima nos próximos dias. Vento, umidade e UV ' +
-    'ficam escondidos: só aparecem no botão + detalhes.',
+    'O painel do tempo foi refeito do zero, como app top de clima: de ' +
+    'tarde o sol desce e o céu esquenta, no pôr do sol ele encosta no ' +
+    'horizonte, de noite tem lua e estrelas e, chovendo, a chuva cai ' +
+    'na tela. Vento, umidade e UV seguem no botão + detalhes.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,21 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v39',
+    data: '26/12/2026',
+    emoji: '🌇',
+    titulo: 'Tempo refeito: o céu muda com a hora',
+    resumo: 'Painel do clima novo, com cena viva de verdade.',
+    itens: [
+      'De tarde, o sol desce no céu e as cores esquentam; no pôr do sol, ele encosta no horizonte com céu laranja e rosa',
+      'De noite, o painel vira noite de verdade: céu escuro, lua e estrelas piscando',
+      'Chovendo? A chuva cai na tela em camadas, com névoa — e na chuva forte até relâmpago tem',
+      'Visual limpo de app top de clima: temperatura elegante, vidro fosco e horários deslizando com o dedo',
+      'Vento, umidade, índice UV, pressão e nascer/pôr do sol continuam ocultos no botão + detalhes',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v38',
     data: '26/12/2026',
     emoji: '🌤️',
@@ -48,7 +63,6 @@ export const HISTORICO: VersaoApp[] = [
       'Próximos dias com barra de mínima e máxima, pra comparar a semana de relance',
       'Vento, umidade, índice UV, pressão e nascer/pôr do sol ficam ocultos: toque em + detalhes para ver, toque de novo para recolher',
     ],
-    destaque: true,
   },
   {
     versao: 'v37',
