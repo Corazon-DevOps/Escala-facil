@@ -2271,3 +2271,238 @@ button.tempo-mini-faixa:active{transform:scale(.995)}
   .tempo-detalhes{animation:none}
   .tempo-mini-seta{transition:none}
 }
+
+/* ===== v41: modal premium "Clima & Tempo" (referência do Geovane) =====
+   Azul-marinho profundo + glassmorphism. A faixa do calendário segue
+   minimalista; tocar abre este modal. Cena muda por condição + período
+   reais (dia/tarde/pôr do sol/noite/chuva/tempestade). */
+body.wx-modal-aberto{overflow:hidden}
+.wx-modal{position:fixed;inset:0;z-index:1200;display:grid;place-items:end center}
+.wx-modal[hidden]{display:none}
+.wx-backdrop{position:absolute;inset:0;background:rgba(2,8,20,.62);backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);animation:wx-fade .3s ease both}
+.wx-painel{position:relative;width:min(540px,100%);max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;
+  border-radius:30px 30px 0 0;color:#f4f8ff;isolation:isolate;scrollbar-width:none;
+  background:linear-gradient(180deg,#0a2a52 0%,#071c3a 42%,#04122a 100%);
+  box-shadow:0 -18px 60px rgba(0,10,30,.55),inset 0 1px 0 rgba(160,205,255,.35);
+  animation:wx-sobe .45s cubic-bezier(.22,.9,.28,1) both}
+.wx-painel::-webkit-scrollbar{display:none}
+@media(min-width:640px){.wx-modal{place-items:center;padding:22px}
+  .wx-painel{border-radius:32px;max-height:92dvh}}
+@keyframes wx-fade{from{opacity:0}to{opacity:1}}
+@keyframes wx-sobe{from{opacity:0;transform:translateY(46px) scale(.985)}to{opacity:1;transform:none}}
+
+/* Céu por período + condição */
+.wx-periodo-dia{background:linear-gradient(180deg,#0d3a6e 0%,#08264c 40%,#041631 100%)}
+.wx-periodo-tarde{background:linear-gradient(180deg,#143a68 0%,#0a2a52 38%,#071a38 100%)}
+.wx-periodo-por-do-sol{background:linear-gradient(180deg,#2b2a5e 0%,#5c3260 30%,#8a4a52 48%,#0a1f3f 78%)}
+.wx-periodo-amanhecer{background:linear-gradient(180deg,#1c3a66 0%,#6b4a63 34%,#0a2447 72%)}
+.wx-periodo-noite{background:linear-gradient(180deg,#04122e 0%,#030d24 45%,#02081a 100%)}
+.wx-clima-nuvem,.wx-clima-nevoa{background:linear-gradient(180deg,#1a3350 0%,#0d2138 45%,#061528 100%)}
+.wx-clima-chuva{background:linear-gradient(180deg,#122a44 0%,#0a1e36 45%,#050f22 100%)}
+.wx-clima-tempestade{background:linear-gradient(180deg,#0d1c34 0%,#08162a 45%,#030b1a 100%)}
+
+.wx-cena{position:absolute;inset:0 0 auto 0;height:430px;overflow:hidden;pointer-events:none;z-index:0;
+  -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 98%);
+  mask-image:linear-gradient(180deg,#000 62%,transparent 98%)}
+.wx-orbe{position:absolute;right:9%;top:104px;width:104px;height:104px;border-radius:50%}
+.wx-sol-orbe{background:radial-gradient(circle at 38% 34%,#fff3b0,#ffd23e 42%,#ff9d1c 78%,#ff7d00);
+  box-shadow:0 0 42px 14px rgba(255,176,32,.55),0 0 120px 46px rgba(255,140,0,.28);
+  animation:wx-orbe-pulsa 5s ease-in-out infinite}
+.wx-sol-orbe::before{content:"";position:absolute;inset:-26px;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,rgba(255,196,64,.85) 0 5deg,transparent 5deg 30deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 58%,#000 60%,#000 72%,transparent 76%);
+  mask-image:radial-gradient(circle,transparent 58%,#000 60%,#000 72%,transparent 76%);
+  animation:wx-gira 46s linear infinite}
+.wx-periodo-tarde .wx-sol-orbe{top:150px}
+.wx-periodo-por-do-sol .wx-sol-orbe{top:196px;width:118px;height:118px;
+  background:radial-gradient(circle at 40% 32%,#ffe9b8,#ffb03a 45%,#ff6b35 82%,#e8491d);
+  box-shadow:0 0 54px 18px rgba(255,120,50,.55),0 0 140px 54px rgba(255,90,40,.3)}
+.wx-periodo-amanhecer .wx-sol-orbe{top:188px}
+.wx-lua{background:radial-gradient(circle at 36% 32%,#ffffff,#dfe9ff 55%,#a9bde0);
+  box-shadow:0 0 34px 8px rgba(190,214,255,.4),inset -18px -8px 0 rgba(120,150,200,.45);
+  width:78px;height:78px;top:96px}
+@keyframes wx-orbe-pulsa{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes wx-gira{to{transform:rotate(360deg)}}
+.wx-nuvem-cena{position:absolute;border-radius:999px;background:radial-gradient(ellipse at 50% 40%,rgba(255,255,255,.96),rgba(214,230,248,.82) 68%,rgba(190,212,240,.55));
+  filter:blur(.4px);box-shadow:0 14px 30px rgba(4,16,38,.28)}
+.wx-nuvem-cena::before,.wx-nuvem-cena::after{content:"";position:absolute;border-radius:50%;background:inherit}
+.wx-nuvem-cena.c1{right:4%;top:196px;width:128px;height:42px;animation:wx-deriva 11s ease-in-out infinite alternate}
+.wx-nuvem-cena.c1::before{width:62px;height:62px;left:20px;top:-32px}
+.wx-nuvem-cena.c1::after{width:44px;height:44px;right:16px;top:-22px}
+.wx-nuvem-cena.c2{left:-34px;top:66px;width:150px;height:44px;opacity:.5;animation:wx-deriva 15s ease-in-out infinite alternate-reverse}
+.wx-nuvem-cena.c2::before{width:70px;height:70px;left:28px;top:-36px}
+.wx-nuvem-cena.c2::after{width:48px;height:48px;right:22px;top:-24px}
+.wx-clima-nuvem .wx-nuvem-cena,.wx-clima-chuva .wx-nuvem-cena,.wx-clima-tempestade .wx-nuvem-cena{
+  background:radial-gradient(ellipse at 50% 38%,rgba(206,220,238,.95),rgba(140,164,194,.85) 70%,rgba(104,128,160,.6))}
+.wx-clima-tempestade .wx-nuvem-cena,.wx-clima-chuva .wx-nuvem-cena{filter:brightness(.78)}
+.wx-periodo-noite .wx-nuvem-cena{opacity:.35}
+@keyframes wx-deriva{from{transform:translateX(-7px)}to{transform:translateX(9px)}}
+.wx-colinas{position:absolute;left:0;right:0;bottom:0;width:100%;height:104px}
+.wx-estrelas i{position:absolute;width:2.5px;height:2.5px;border-radius:50%;background:#eaf2ff;
+  animation:wx-pisca 3.2s ease-in-out infinite}
+@keyframes wx-pisca{0%,100%{opacity:.25}50%{opacity:1}}
+.wx-chuva{position:absolute;inset:0}
+.wx-chuva i{position:absolute;top:-46px;width:1.6px;height:42px;border-radius:2px;
+  background:linear-gradient(180deg,transparent,rgba(170,214,255,.75));
+  transform:rotate(9deg);animation:wx-cai linear infinite}
+@keyframes wx-cai{to{transform:translate(-52px,520px) rotate(9deg)}}
+.wx-relampago{position:absolute;inset:0;background:rgba(220,235,255,.0);animation:wx-flash 7s linear infinite}
+@keyframes wx-flash{0%,91%,94%,100%{background:rgba(220,235,255,0)}92%,95.5%{background:rgba(220,235,255,.22)}}
+
+.wx-conteudo{position:relative;z-index:1;display:grid;gap:14px;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.wx-cabecalho{display:flex;align-items:center;gap:13px;padding:13px 16px;border-radius:22px;
+  background:rgba(13,38,72,.55);border:1px solid rgba(150,200,255,.22);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:inset 0 1px 0 rgba(190,222,255,.18)}
+.wx-cab-icone{width:46px;height:46px;flex:none;display:grid;place-items:center}
+.wx-cab-icone .tempo-icone{width:46px;height:46px}
+.wx-cab-texto{display:grid;gap:1px;flex:1;min-width:0}
+.wx-cab-texto strong{font-size:21px;letter-spacing:.2px}
+.wx-cab-texto small{color:#a9c6ee;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-fechar{flex:none;width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:17px;color:#eaf3ff;
+  border:1px solid rgba(170,210,255,.35);background:rgba(20,52,96,.55);
+  display:grid;place-items:center;transition:transform .15s,background .2s}
+.wx-fechar:hover{background:rgba(34,78,138,.65)}
+.wx-fechar:active{transform:scale(.94)}
+
+.wx-hero{display:grid;justify-items:start;gap:6px;padding:8px 8px 2px;min-height:196px;align-content:start}
+.wx-hero-temp{font-size:clamp(84px,24vw,118px);line-height:.95;font-weight:650;letter-spacing:-2px;
+  text-shadow:0 6px 34px rgba(0,8,24,.45)}
+.wx-hero-temp span{font-size:.42em;font-weight:600;letter-spacing:0;vertical-align:.85em;margin-left:4px}
+.wx-hero-sensacao{font-size:16.5px;font-weight:600;text-shadow:0 2px 14px rgba(0,8,24,.6)}
+.wx-hero-pill{display:inline-flex;align-items:center;gap:9px;padding:10px 22px;border-radius:999px;
+  font-size:15.5px;font-weight:650;background:rgba(10,34,66,.55);
+  border:1px solid rgba(160,205,255,.3);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.wx-hero-pill .tempo-icone{width:24px;height:24px}
+.wx-hero-atualizado{color:#b9d2f2;font-size:12.5px;text-shadow:0 1px 8px rgba(0,8,24,.7)}
+
+.wx-alerta{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border-radius:20px;
+  background:rgba(120,44,18,.34);border:1px solid rgba(255,150,90,.4);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.wx-alerta-chuva,.wx-alerta-tempestade{background:rgba(18,52,96,.5);border-color:rgba(110,180,255,.42)}
+.wx-alerta-uv{background:rgba(122,78,8,.34);border-color:rgba(255,196,64,.42)}
+.wx-alerta-vento{background:rgba(16,70,84,.4);border-color:rgba(110,220,230,.4)}
+.wx-alerta>span:first-child{font-size:21px;line-height:1.2}
+.wx-alerta strong{display:block;font-size:15.5px}
+.wx-alerta small{display:block;color:#d7e6fa;font-size:13.5px;line-height:1.45;margin-top:2px}
+
+.wx-card{border-radius:24px;padding:16px 16px 14px;background:rgba(10,32,62,.58);
+  border:1px solid rgba(150,200,255,.2);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:inset 0 1px 0 rgba(190,222,255,.14),0 14px 34px rgba(0,8,26,.3)}
+.wx-card-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.wx-card-topo h3{margin:0;font-size:16px;font-weight:700}
+.wx-card-topo small{color:#9dbfe9;font-size:12.5px}
+.wx-ver-mais{font:inherit;font-size:13.5px;font-weight:650;color:#dcecff;cursor:pointer;
+  padding:10px 20px;min-height:42px;border-radius:999px;border:1px solid rgba(160,205,255,.3);
+  background:rgba(22,56,102,.5);transition:transform .15s,background .2s}
+.wx-ver-mais:active{transform:scale(.96)}
+
+.wx-horas{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;
+  -webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.wx-horas::-webkit-scrollbar{display:none}
+.wx-hora{flex:0 0 62px;scroll-snap-align:start;display:grid;justify-items:center;gap:3px;
+  padding:11px 4px 9px;border-radius:18px;background:rgba(24,60,110,.42);
+  border:1px solid rgba(150,200,255,.14)}
+.wx-hora small{color:#a9c6ee;font-size:12px;font-weight:600}
+.wx-hora strong{font-size:17px}
+.wx-hora-icone{width:34px;height:34px;display:grid;place-items:center}
+.wx-hora-icone .tempo-icone{width:34px;height:34px}
+.wx-hora-chuva{color:#8fd0ff!important;font-size:11px!important}
+.wx-hora-chuva.wx-vazio{opacity:0}
+
+.wx-dias{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.wx-dia{font:inherit;color:#f4f8ff;cursor:pointer;display:grid;justify-items:center;gap:3px;
+  padding:13px 2px 11px;border-radius:19px;border:1px solid transparent;background:transparent;
+  transition:background .2s,border-color .2s,transform .15s}
+.wx-dia small{color:#c6dcf7;font-size:13px;font-weight:650}
+.wx-dia strong{font-size:17px}
+.wx-dia-min{color:#93b6e2!important;font-weight:600}
+.wx-dia-icone{width:38px;height:38px;display:grid;place-items:center}
+.wx-dia-icone .tempo-icone{width:38px;height:38px}
+.wx-dia.selecionado{background:rgba(16,64,128,.55);border-color:#2f9bff;
+  box-shadow:0 0 0 1px rgba(47,155,255,.55),0 0 22px rgba(47,155,255,.35),inset 0 1px 0 rgba(190,222,255,.25)}
+.wx-dia:active{transform:scale(.96)}
+.wx-dia[hidden]{display:none}
+
+.wx-metricas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wx-metrica{display:flex;align-items:center;gap:13px;padding:17px 18px;border-radius:22px;min-height:84px;
+  background:rgba(10,32,62,.58);border:1px solid rgba(150,200,255,.2);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:inset 0 1px 0 rgba(190,222,255,.13),0 12px 28px rgba(0,8,26,.26)}
+.wx-metrica-icone{flex:none;width:34px;height:34px;display:grid;place-items:center}
+.wx-metrica-icone svg{width:32px;height:32px}
+.wx-metrica-texto{display:grid;gap:2px;min-width:0}
+.wx-metrica-texto small{color:#a9c6ee;font-size:13px;font-weight:600;white-space:nowrap}
+.wx-metrica-texto strong{font-size:21px;letter-spacing:.2px;white-space:nowrap}
+.wx-uv-selo{display:inline-block;vertical-align:2px;margin-left:5px;padding:4px 13px;border-radius:999px;
+  font-size:12px;font-weight:750;color:#ffd23e;background:rgba(150,96,6,.5);
+  border:1px solid rgba(255,196,64,.45)}
+.wx-bussola{margin-left:auto;flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid rgba(150,200,255,.28);background:rgba(18,50,94,.5);color:#bfe0ff}
+.wx-bussola-seta{font-size:15px;line-height:1;display:block;transition:transform .5s ease}
+.wx-bussola small{font-size:10.5px;font-weight:750;color:#9dbfe9;line-height:1}
+.wx-metrica-sol{gap:10px}
+.wx-sol-parte{display:flex;align-items:center;gap:9px;min-width:0}
+.wx-sol-parte .wx-metrica-icone{width:28px;height:28px}
+.wx-sol-parte .wx-metrica-icone svg{width:27px;height:27px}
+.wx-sol-parte .wx-metrica-texto small{font-size:11px}
+.wx-sol-parte .wx-metrica-texto strong{font-size:17px}
+.wx-sol-divisor{flex:none;width:1px;align-self:stretch;background:rgba(150,200,255,.22)}
+
+.wx-atualizar{display:flex;align-items:center;justify-content:center;gap:15px;width:100%;
+  font:inherit;color:#fff;cursor:pointer;padding:17px 30px;min-height:72px;border-radius:999px;
+  border:1.5px solid #2f9bff;background:linear-gradient(180deg,rgba(22,84,160,.72),rgba(10,44,92,.78));
+  box-shadow:0 0 26px rgba(47,155,255,.4),inset 0 1px 0 rgba(190,222,255,.4);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .15s,filter .2s}
+.wx-atualizar:hover{filter:brightness(1.12)}
+.wx-atualizar:active{transform:scale(.985)}
+.wx-atualizar:disabled{opacity:.85;cursor:wait}
+.wx-atualizar-icone{font-size:30px;line-height:1;color:#7cc4ff}
+.wx-atualizar.girando .wx-atualizar-icone{animation:wx-gira 1s linear infinite}
+.wx-atualizar-texto{display:grid;text-align:left;gap:1px}
+.wx-atualizar-texto strong{font-size:18px}
+.wx-atualizar-texto small{color:#b9d2f2;font-size:13px}
+
+/* Ações dentro do modal: localização + trocar cidade em glass */
+.wx-painel .tempo-acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wx-painel .tempo-localizar,.wx-painel .tempo-trocar{font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;
+  padding:15px 22px;min-height:56px;border-radius:999px;text-align:center;color:#eaf3ff;
+  border:1px solid rgba(160,205,255,.32);background:rgba(16,48,92,.55);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .15s,background .2s}
+.wx-painel .tempo-localizar{background:linear-gradient(180deg,rgba(20,110,96,.75),rgba(12,74,66,.8));border-color:rgba(110,230,200,.4)}
+.wx-painel .tempo-localizar:active,.wx-painel .tempo-trocar:active{transform:scale(.97)}
+.wx-painel .tempo-status{margin:0;padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.45;
+  background:rgba(122,40,20,.4);border:1px solid rgba(255,150,90,.4);color:#ffe9dd}
+.wx-painel .tempo-busca{display:grid;gap:10px;padding:16px;border-radius:20px;
+  background:rgba(10,32,62,.6);border:1px solid rgba(150,200,255,.22)}
+.wx-painel .tempo-busca[hidden]{display:none}
+.wx-painel .tempo-busca label{display:grid;gap:8px;font-weight:650;font-size:14.5px}
+.wx-painel .tempo-busca input{font:inherit;font-size:16px;color:#f4f8ff;padding:14px 18px;border-radius:16px;
+  border:1px solid rgba(160,205,255,.35);background:rgba(6,22,46,.65);outline:none}
+.wx-painel .tempo-busca input:focus{border-color:#2f9bff;box-shadow:0 0 0 3px rgba(47,155,255,.3)}
+.wx-painel .tempo-busca-resultados{display:grid;gap:8px}
+.wx-painel .tempo-cidade-opcao{font:inherit;font-weight:650;text-align:left;cursor:pointer;color:#eaf3ff;
+  padding:13px 20px;min-height:50px;border-radius:16px;border:1px solid rgba(150,200,255,.25);
+  background:rgba(20,54,102,.55)}
+.wx-painel .tempo-busca-erro{margin:0;color:#ffb59d;font-size:14px}
+
+/* Skeleton da faixa enquanto busca */
+.tempo-mini-estatica .tempo-mini-condicao{position:relative}
+@media(max-width:400px){
+  .wx-conteudo{padding:13px 13px calc(18px + env(safe-area-inset-bottom));gap:12px}
+  .wx-hero{min-height:178px}
+  .wx-orbe{width:88px;height:88px;right:6%}
+  .wx-metrica{padding:15px 14px;gap:10px;min-height:78px}
+  .wx-metrica-texto strong{font-size:18.5px}
+  .wx-metrica-texto small{font-size:12px}
+  .wx-sol-parte .wx-metrica-texto strong{font-size:15.5px}
+  .wx-dias{grid-template-columns:repeat(6,1fr)}
+  .wx-dia-icone{width:32px;height:32px}.wx-dia-icone .tempo-icone{width:32px;height:32px}
+  .wx-painel .tempo-acoes{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .wx-backdrop,.wx-painel,.wx-sol-orbe,.wx-sol-orbe::before,.wx-nuvem-cena,
+  .wx-estrelas i,.wx-chuva i,.wx-relampago,.wx-atualizar.girando .wx-atualizar-icone{animation:none}
+}

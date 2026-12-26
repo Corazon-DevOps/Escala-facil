@@ -10,16 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v40-atualizacoes';
-export const VERSAO_ATUAL = 'v40';
+export const VERSAO_CENTRAL = 'central-v41-atualizacoes';
+export const VERSAO_ATUAL = 'v41';
 
 export const AVISO_NOVIDADES = {
   titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'O tempo voltou ao visual que você aprovou: faixa compacta no ' +
-    'calendário com a temperatura de agora, e os detalhes completos ' +
-    'só ao tocar nela. Tempo em tempo real, localização e alerta de ' +
-    'hidratação no calor continuam como estavam.',
+    'Clima & Tempo novo: toque na faixa do calendário e abre um painel ' +
+    'premium com temperatura gigante, próximos dias, umidade, vento, ' +
+    'UV e nascer/pôr do sol. O céu muda sozinho: sol de dia, pôr do ' +
+    'sol à tarde, noite estrelada e chuva animada quando chove.',
 };
 
 interface VersaoApp {
@@ -36,6 +36,22 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v41',
+    data: '26/12/2026',
+    emoji: '🌦️',
+    titulo: 'Clima & Tempo premium',
+    resumo: 'Painel novo do tempo: céu vivo, próximos dias e métricas completas.',
+    itens: [
+      'Toque na faixa do tempo no calendário: abre o Clima & Tempo, painel azul-marinho com temperatura gigante, sensação térmica e condição do momento',
+      'O céu muda sozinho pela hora e pelo clima real: sol de dia, pôr do sol à tarde, noite com lua e estrelas, chuva caindo quando chove',
+      'Próximas horas deslizando com o dedo e previsão dos próximos dias — toque num dia para ver os detalhes dele',
+      'Umidade, vento com direção, chance de chuva, índice UV, nascer e pôr do sol, pressão e visibilidade em cartões',
+      'Alertas inteligentes de calor extremo, UV alto, chuva forte e vento — só quando o clima real pede; no trabalho, o alerta lembra de se hidratar',
+      'Botão Atualizar Dados busca o tempo na hora; abrir o painel também atualiza sozinho',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v40',
     data: '26/12/2026',
     emoji: '🌦️',
@@ -47,7 +63,6 @@ export const HISTORICO: VersaoApp[] = [
       'Botões de usar minha localização e trocar cidade ficam dentro dos detalhes',
       'Tempo em tempo real, alerta de hidratação no calor e tempo do dia clicado continuam como estavam',
     ],
-    destaque: true,
   },
   {
     versao: 'v36',
