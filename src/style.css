@@ -2143,3 +2143,79 @@ body.offline-travado{overflow:hidden}
   .tempo-sol-disco,.tempo-raios,.tempo-nuvem,.tempo-gota,.tempo-raio,.tempo-nevoa-linha{animation:none}
   .tempo-gota{opacity:1}
 }
+
+/* ---- v35: tempo em tempo real (cena, horas, calor, dia clicado) ---- */
+.tempo-cartao{display:grid;gap:14px;padding:20px 22px;border-radius:24px}
+.tempo-cena{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tempo-cena-sol{position:absolute;right:-30px;top:-40px;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,190,80,.85),rgba(255,160,60,.25) 55%,transparent 72%);
+  animation:tempo-sol-pulsa 4s ease-in-out infinite}
+.tempo-fundo-chuva .tempo-cena-sol,.tempo-fundo-tempestade .tempo-cena-sol,.tempo-fundo-nuvem .tempo-cena-sol,.tempo-fundo-nevoa .tempo-cena-sol{opacity:.25}
+.tempo-cena-nuvem{position:absolute;width:120px;height:36px;border-radius:999px;background:rgba(255,255,255,.55);filter:blur(2px)}
+.tempo-cena-nuvem.n1{top:16px;left:-30px;animation:tempo-deriva 16s ease-in-out infinite alternate}
+.tempo-cena-nuvem.n2{top:52px;right:12%;width:84px;height:26px;opacity:.7;animation:tempo-deriva 12s ease-in-out infinite alternate-reverse}
+@keyframes tempo-deriva{from{transform:translateX(0)}to{transform:translateX(46px)}}
+.tempo-cena-montanha{position:absolute;left:0;right:0;bottom:0;height:44px;opacity:.35;
+  background:linear-gradient(160deg,transparent 49%,rgba(20,102,90,.5) 50%),linear-gradient(200deg,transparent 55%,rgba(242,166,90,.55) 56%)}
+.tempo-cartao>*{position:relative;z-index:1}
+.tempo-topo{display:flex;align-items:center;gap:16px}
+.tempo-onde{font-size:13.5px;letter-spacing:.02em}
+.tempo-agora-num{font-size:64px!important;line-height:.95!important;letter-spacing:-.02em}
+.tempo-condicao{font-weight:650;font-size:15.5px}
+.tempo-alerta-calor{display:inline-flex;width:fit-content;margin-top:7px;padding:8px 18px;border-radius:999px;
+  font-weight:800;font-size:13.5px;color:#7a2400;background:linear-gradient(90deg,#ffd9a8,#ffb27a);
+  border:1px solid #f0935c;animation:tempo-alerta-pulsa 2.4s ease-in-out infinite}
+.tempo-alerta-calor.nivel-3{color:#fff;background:linear-gradient(90deg,#e4572e,#c62f1d);border-color:#a8261a}
+@keyframes tempo-alerta-pulsa{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.tempo-hidratacao{display:flex;align-items:center;gap:13px;padding:14px 16px;border-radius:16px;
+  background:linear-gradient(120deg,rgba(255,255,255,.92),rgba(219,240,255,.92));
+  border:1.5px solid #7db8dd;box-shadow:0 10px 24px rgba(30,90,140,.16);animation:subir .45s ease both}
+.tempo-hidratacao.nivel-3{border-color:#e4572e;background:linear-gradient(120deg,#fff3ec,#ffe3d3)}
+.tempo-hidratacao-icone{font-size:30px;animation:tempo-gota-balanca 1.8s ease-in-out infinite}
+@keyframes tempo-gota-balanca{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.tempo-hidratacao>span:nth-child(2){display:grid;gap:2px;flex:1}
+.tempo-hidratacao strong{font-size:16px}
+.tempo-hidratacao small{color:var(--muted);font-size:14px;line-height:1.45}
+.tempo-hidratacao-ok{flex:none;font:inherit;font-weight:800;font-size:14px;cursor:pointer;
+  padding:13px 26px;min-height:48px;border-radius:999px;text-align:center;border:none;
+  background:var(--teal);color:#fff;transition:filter .2s,transform .15s}
+.tempo-hidratacao-ok:hover{filter:brightness(1.12)} .tempo-hidratacao-ok:active{transform:scale(.97)}
+.tempo-horas{display:flex;gap:6px;overflow-x:auto;padding:10px 4px;border-radius:16px;
+  background:rgba(255,255,255,.55);scrollbar-width:none}
+.tempo-horas::-webkit-scrollbar{display:none}
+.tempo-hora{display:grid;justify-items:center;gap:1px;flex:1 0 58px}
+.tempo-hora strong{font-size:16px}
+.tempo-hora small{color:var(--muted);font-weight:650;font-size:12.5px}
+.tempo-hora-icone{width:34px;height:34px;display:grid;place-items:center}
+.tempo-hora-chuva{color:#2f6fb2!important}
+.tempo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.tempo-stat{display:grid;gap:1px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.55)}
+.tempo-stat small{color:var(--muted);font-weight:650;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.tempo-stat strong{font-size:16.5px}
+.dia-tempo{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  margin:14px 0 4px;padding:16px 18px;border-radius:18px;border:1px solid #eec9ae;
+  background:linear-gradient(120deg,#fdf0dc,#fbe3c8 55%,#d9efe7);animation:subir .4s ease both}
+.dia-tempo.tempo-fundo-chuva,.dia-tempo.tempo-fundo-tempestade{background:linear-gradient(120deg,#e3ecf5,#cfdff0 55%,#e8eef2);border-color:#b9cee4}
+.dia-tempo-icone{display:grid;place-items:center;flex:none;width:64px;height:64px}
+.dia-tempo-meio{display:grid;gap:2px;flex:1;min-width:150px}
+.dia-tempo-meio small{color:var(--muted);font-weight:650}
+.dia-tempo-meio strong{font-family:Fraunces,Georgia,serif;font-size:30px;line-height:1.05}
+.dia-tempo-meio strong em{font-style:italic;color:var(--accent);font-size:21px}
+.dia-tempo-dica{line-height:1.45}
+.dia-tempo-stats{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
+.dia-tempo-stat{display:grid;gap:0;padding:8px 16px;border-radius:12px;background:rgba(255,255,255,.6)}
+.dia-tempo-stat small{color:var(--muted);font-weight:650;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+.dia-tempo-stat strong{font-size:15.5px}
+.dia-tempo-espera{color:var(--muted);font-size:14.5px;line-height:1.5;background:rgba(255,255,255,.5)}
+:root[data-tema="escuro"] .tempo-horas,:root[data-tema="escuro"] .tempo-stat,
+:root[data-tema="escuro"] .dia-tempo-stat{background:rgba(255,255,255,.08)}
+:root[data-tema="escuro"] .tempo-hidratacao{background:linear-gradient(120deg,#12283a,#0f2e26);border-color:#2c5a7a}
+:root[data-tema="escuro"] .dia-tempo{border-color:#6b4423;background:linear-gradient(120deg,#2a1d12,#241a10 55%,#0f2e26)}
+@media(max-width:560px){
+  .tempo-agora-num{font-size:52px!important}
+  .tempo-hidratacao{flex-wrap:wrap}.tempo-hidratacao-ok{flex-basis:100%}
+  .dia-tempo-icone{width:54px;height:54px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tempo-cena-sol,.tempo-cena-nuvem,.tempo-alerta-calor,.tempo-hidratacao,.tempo-hidratacao-icone,.dia-tempo{animation:none}
+}

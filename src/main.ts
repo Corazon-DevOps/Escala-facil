@@ -38,7 +38,7 @@ import {
   iniciarBanco, pararBanco, carregarBanco, estadoBanco,
   formatarMinutos, lerHoras,
 } from './banco';
-import { iniciarTempo, aplicarTempoNoCalendario } from './tempo';
+import { iniciarTempo, aplicarTempoNoCalendario, cartaoTempoDoDia } from './tempo';
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -1178,7 +1178,7 @@ function telaResultado(session: Session, escala: Escala) {
   mostrarDetalhe(hoje());
   void carregarMarcacoes(session.user.id).then(() => desenhar());
   // Previsão do tempo (v34): cartão sempre visível, com localização.
-  void iniciarTempo(isoDe(hoje()));
+  void iniciarTempo(isoDe(hoje()), info.trabalhando);
 
   // Feriado na semana (v26): aviso no sininho uma vez por feriado,
   // dizendo se cai em trabalho ou folga, para a pessoa se programar.
@@ -1214,6 +1214,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
     <h2 class="folha-titulo">${esc(formatarCompleto(data))}</h2>
     <p class="muted">${esc(info.blocoRotulo)} · dia ${info.diaNoTrecho} de ${info.totalTrecho} ·
       posição ${info.posicaoCiclo}/${info.cicloTotal} do ciclo</p>
+    ${cartaoTempoDoDia(iso, info.trabalhando)}
     <div class="folha-marcacoes"></div>
     <form class="folha-form" novalidate>
       <p class="folha-form-titulo">Marcar neste dia</p>

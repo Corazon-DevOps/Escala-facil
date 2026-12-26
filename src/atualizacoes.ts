@@ -10,17 +10,16 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v34-atualizacoes';
-export const VERSAO_ATUAL = 'v34';
+export const VERSAO_CENTRAL = 'central-v35-atualizacoes';
+export const VERSAO_ATUAL = 'v35';
 
 export const AVISO_NOVIDADES = {
-  titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
+  titulo: `🌡️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'A previsão do tempo na sua folga agora aparece de verdade: ' +
-    'cartão de hoje no calendário, sol e chuva animados e a previsão ' +
-    'de cada descanso. Toque em “usar minha localização” no cartão ' +
-    'para puxar o clima certinho de onde você está. Toque para ver ' +
-    'a linha do tempo completa.',
+    'O tempo agora é em tempo real: temperatura do momento, sensação ' +
+    'térmica, próximas horas e alerta de calor. Em dia de trabalho com ' +
+    'onda de calor, o app avisa para se hidratar. E ao tocar num dia do ' +
+    'calendário, você vê o tempo daquele dia antes de marcar compromisso.',
 };
 
 interface VersaoApp {
@@ -37,6 +36,19 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v35',
+    data: '26/12/2026',
+    emoji: '🌡️',
+    titulo: 'Tempo em tempo real e alerta de calor',
+    resumo: 'Temperatura do momento, próximas horas e aviso para se hidratar no trabalho.',
+    itens: [
+      'Cartão do tempo em tempo real: temperatura agora, sensação térmica, umidade, vento e as próximas horas, atualizando sozinho',
+      'Onda de calor em dia de trabalho? Ao abrir o app, um aviso lembra de beber água e se cuidar no turno',
+      'Tocou num dia do calendário: primeiro aparece o tempo daquele dia, depois a opção de marcar banco de horas ou compromisso',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v34',
     data: '26/12/2026',
     emoji: '📍',
@@ -48,7 +60,6 @@ export const HISTORICO: VersaoApp[] = [
       'Trocar a cidade manualmente continua valendo, para planejar viagem ou folga fora',
       'Se a internet falhar, o cartão avisa e oferece tentar de novo, em vez de sumir',
     ],
-    destaque: true,
   },
   {
     versao: 'v33',

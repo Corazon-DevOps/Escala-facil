@@ -11,7 +11,7 @@
 // calendário/folgas seguem como sempre foram.
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
-export const VERSAO_TEMPO = 'tempo-v34-localizacao';
+export const VERSAO_TEMPO = 'tempo-v35-tempo-real';
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -20,12 +20,19 @@ interface DiaTempo {
   max: number;
   min: number;
   chuva: number; // probabilidade máxima do dia (%)
+  uv?: number;
+  nascer?: string;
+  por?: string;
+  chuvaMm?: number;
 }
+interface Agora { temp:number; sensacao:number; umidade:number; vento:number; codigo:number; quando:string }
+interface HoraTempo { rotulo:string; temp:number; codigo:number; chuva:number }
+interface PacoteTempo { dias:DiaTempo[]; agora?:Agora; horas:HoraTempo[]; buscadoEm:number }
 
 const CIDADE_PADRAO: Cidade = { nome: 'Nova Iguaçu', uf: 'RJ', lat: -22.7592, lon: -43.4511 };
 const CHAVE_CIDADE = 'escala-facil:tempo-cidade';
-const CHAVE_CACHE = 'escala-facil:tempo-cache';
-const CACHE_MS = 3 * 60 * 60 * 1000;
+const CHAVE_CACHE = 'escala-facil:tempo-cache-v35';
+const CACHE_MS = 10 * 60 * 1000; // v35: tempo real, atualiza a cada 10 min
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -99,56 +106,50 @@ function cidadeSalva(): Cidade {
   return CIDADE_PADRAO;
 }
 
-async function buscarPrevisao(cidade: Cidade): Promise<DiaTempo[]> {
-  // Cache curto: abrir o app várias vezes no dia não bate na API toda vez.
+async function buscarPacote(cidade: Cidade): Promise<PacoteTempo> {
   try {
     const bruto = localStorage.getItem(CHAVE_CACHE);
     if (bruto) {
-      const cache = JSON.parse(bruto) as { quando: number; lat: number; lon: number; dias: DiaTempo[] };
-      if (Date.now() - cache.quando < CACHE_MS && cache.lat === cidade.lat && cache.lon === cidade.lon
-        && Array.isArray(cache.dias) && cache.dias.length) return cache.dias;
+      const c = JSON.parse(bruto) as { quando:number; lat:number; lon:number; pacote:PacoteTempo };
+      if (Date.now()-c.quando < CACHE_MS && c.lat===cidade.lat && c.lon===cidade.lon && c.pacote?.dias?.length) return c.pacote;
     }
-  } catch { /* segue para a rede */ }
-
-  const url = 'https://api.open-meteo.com/v1/forecast'
-    + `?latitude=${cidade.lat}&longitude=${cidade.lon}`
-    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-    + '&timezone=America%2FSao_Paulo&forecast_days=16';
-  const controle = new AbortController();
-  const relogio = window.setTimeout(() => controle.abort(), 8000);
-  try {
-    const resposta = await fetch(url, { signal: controle.signal });
-    if (!resposta.ok) throw new Error(`tempo ${resposta.status}`);
-    const dados = await resposta.json() as {
-      daily?: {
-        time?: string[]; weather_code?: number[];
-        temperature_2m_max?: number[]; temperature_2m_min?: number[];
-        precipitation_probability_max?: (number | null)[];
-      };
-    };
-    const d = dados.daily;
-    if (!d?.time?.length) throw new Error('tempo sem dados');
-    const dias: DiaTempo[] = d.time.map((iso, i) => ({
-      iso,
-      codigo: d.weather_code?.[i] ?? 3,
-      max: Math.round(d.temperature_2m_max?.[i] ?? 0),
-      min: Math.round(d.temperature_2m_min?.[i] ?? 0),
-      chuva: Math.round(d.precipitation_probability_max?.[i] ?? 0),
-    }));
-    try {
-      localStorage.setItem(CHAVE_CACHE, JSON.stringify({ quando: Date.now(), lat: cidade.lat, lon: cidade.lon, dias }));
-    } catch { /* sem cache, tudo bem */ }
-    return dias;
-  } catch {
-    // Fonte principal fora/limitada: tenta a reserva antes de desistir.
-    const dias = await buscarPrevisaoReserva(cidade);
-    try {
-      localStorage.setItem(CHAVE_CACHE, JSON.stringify({ quando: Date.now(), lat: cidade.lat, lon: cidade.lon, dias }));
-    } catch { /* sem cache, tudo bem */ }
-    return dias;
-  } finally {
-    window.clearTimeout(relogio);
-  }
+  } catch { /* rede */ }
+  const url='https://api.open-meteo.com/v1/forecast'
+    +`?latitude=${cidade.lat}&longitude=${cidade.lon}`
+    +'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m'
+    +'&hourly=temperature_2m,weather_code,precipitation_probability'
+    +'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset'
+    +'&timezone=America%2FSao_Paulo&forecast_days=16';
+  const controle=new AbortController(); const relogio=window.setTimeout(()=>controle.abort(),8000);
+  try{
+    const r=await fetch(url,{signal:controle.signal}); if(!r.ok) throw new Error(`tempo ${r.status}`);
+    const d=await r.json() as any;
+    if(!d?.daily?.time?.length) throw new Error('sem dados');
+    const dias:DiaTempo[]=d.daily.time.map((iso:string,i:number)=>({iso,codigo:d.daily.weather_code?.[i]??3,
+      max:Math.round(d.daily.temperature_2m_max?.[i]??0),min:Math.round(d.daily.temperature_2m_min?.[i]??0),
+      chuva:Math.round(d.daily.precipitation_probability_max?.[i]??0),
+      uv:d.daily.uv_index_max?.[i]!=null?Math.round(d.daily.uv_index_max[i]*10)/10:undefined,
+      nascer:d.daily.sunrise?.[i]?.slice(11,16),por:d.daily.sunset?.[i]?.slice(11,16),
+      chuvaMm:d.daily.precipitation_sum?.[i]}));
+    const agora:Agora|undefined=d.current?{temp:Math.round(d.current.temperature_2m),
+      sensacao:Math.round(d.current.apparent_temperature??d.current.temperature_2m),
+      umidade:Math.round(d.current.relative_humidity_2m??0),vento:Math.round(d.current.wind_speed_10m??0),
+      codigo:d.current.weather_code??dias[0].codigo,quando:(d.current.time??'').slice(11,16)}:undefined;
+    const horas:HoraTempo[]=[]; const ht:string[]=d.hourly?.time??[];
+    const agoraIso=d.current?.time??'';
+    let idx=ht.findIndex((t:string)=>t>=agoraIso.slice(0,13)+':00'); if(idx<0)idx=0;
+    for(let i=idx;i<Math.min(idx+9,ht.length);i++) horas.push({rotulo:i===idx?'Agora':ht[i].slice(11,13)+':00',
+      temp:Math.round(d.hourly.temperature_2m?.[i]??0),codigo:d.hourly.weather_code?.[i]??3,
+      chuva:Math.round(d.hourly.precipitation_probability?.[i]??0)});
+    const pacote:PacoteTempo={dias,agora,horas,buscadoEm:Date.now()};
+    try{localStorage.setItem(CHAVE_CACHE,JSON.stringify({quando:Date.now(),lat:cidade.lat,lon:cidade.lon,pacote}))}catch{}
+    return pacote;
+  }catch{
+    const dias=await buscarPrevisaoReserva(cidade);
+    const pacote:PacoteTempo={dias,horas:[],buscadoEm:Date.now()};
+    try{localStorage.setItem(CHAVE_CACHE,JSON.stringify({quando:Date.now(),lat:cidade.lat,lon:cidade.lon,pacote}))}catch{}
+    return pacote;
+  }finally{window.clearTimeout(relogio)}
 }
 
 // Reserva: se a Open-Meteo limitar/falhar, a previsão vem do yr.no
@@ -221,6 +222,10 @@ async function buscarCidades(termo: string): Promise<Cidade[]> {
 }
 
 let previsaoAtual = new Map<string, DiaTempo>();
+let pacoteAtual: PacoteTempo | null = null;
+let cidadeAtual: Cidade | null = null;
+let trabalhandoHojeAtual = false;
+let relogioAtualizacao = 0;
 
 /** Preenche os ícones do calendário (chamado a cada redesenho do mês). */
 export function aplicarTempoNoCalendario() {
@@ -260,6 +265,60 @@ function preencherFolgas() {
   });
 }
 
+
+type NivelCalor = 0|1|2|3;
+function nivelCalor(sensacao:number, max:number):NivelCalor{
+  const ref=Math.max(sensacao,max);
+  return ref>=38?3:ref>=35?2:ref>=32?1:0;
+}
+const ROTULO_CALOR=['','Calor forte','Calor excessivo','Calor extremo'];
+function avisoHidratacao(nivel:NivelCalor, sensacao:number, isoHoje:string):string{
+  if(!nivel || !trabalhandoHojeAtual) return '';
+  try{ if(localStorage.getItem('escala-facil:hidratacao-'+isoHoje)==='ok') return ''; }catch{}
+  const texto = nivel===3
+    ? `Sensação de ${sensacao}° hoje e é dia de trabalho: bebe água antes de sentir sede, procura sombra nas pausas e avisa o supervisor se passar mal.`
+    : nivel===2
+    ? `Sensação de ${sensacao}° hoje e é dia de trabalho: garrafa cheia do lado, gole a cada pausa e protetor antes de sair.`
+    : `Dia de trabalho com sensação de ${sensacao}°: mantém a garrafa cheia e bebe água ao longo do turno.`;
+  return `<div class="tempo-hidratacao nivel-${nivel}" role="alert">
+    <span class="tempo-hidratacao-icone" aria-hidden="true">💧</span>
+    <span><strong>${ROTULO_CALOR[nivel]} — se hidrata hoje</strong><small>${texto}</small></span>
+    <button type="button" class="tempo-hidratacao-ok" data-hidratacao-ok aria-label="Entendi, vou me hidratar">Entendi</button>
+  </div>`;
+}
+
+/** Card do tempo do dia clicado no calendário (antes de marcar compromisso). */
+export function cartaoTempoDoDia(iso:string, trabalhando:boolean):string{
+  const dia=previsaoAtual.get(iso);
+  if(!dia){
+    const hojeIso=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+    if(iso<=hojeIso) return '';
+    return `<div class="dia-tempo dia-tempo-espera">🌦️ A previsão deste dia abre mais perto dele (até 16 dias antes). Dá pra marcar o compromisso do mesmo jeito, aqui embaixo.</div>`;
+  }
+  const clima=climaDe(dia.codigo);
+  const nivel=nivelCalor(dia.max,dia.max);
+  const dica = clima==='tempestade' ? 'Chuva forte prevista: sai mais cedo e com cuidado.'
+    : clima==='chuva' ? 'Leva guarda-chuva e conta com trânsito mais lento.'
+    : nivel>=2 ? (trabalhando?'Calor forte em dia de trabalho: garrafa cheia, protetor e sombra nas pausas.':'Calor forte na folga: protetor, água e sombra no meio do dia.')
+    : trabalhando ? 'Tempo tranquilo pro turno. Boa jornada!'
+    : DICA_FOLGA[clima];
+  const stat=(rot:string,val:string)=>`<span class="dia-tempo-stat"><small>${rot}</small><strong>${val}</strong></span>`;
+  return `<div class="dia-tempo tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}">
+    <span class="dia-tempo-icone">${iconeTempo(clima,true)}</span>
+    <span class="dia-tempo-meio">
+      <small>tempo neste dia${cidadeAtual?` · ${esc(cidadeAtual.nome)}`:''}</small>
+      <strong>${dia.max}° <em>${ROTULO[clima]}</em></strong>
+      <small class="dia-tempo-dica">${dica}</small>
+    </span>
+    <span class="dia-tempo-stats">
+      ${stat('mínima',dia.min+'°')}${stat('chuva',dia.chuva+'%')}
+      ${dia.uv!=null?stat('índice UV',String(dia.uv).replace('.',',')):''}
+      ${dia.nascer?stat('nascer do sol',dia.nascer):''}
+      ${dia.por?stat('pôr do sol',dia.por):''}
+    </span>
+  </div>`;
+}
+
 // Ações do cartão, sempre presentes: usar minha localização (permissão
 // só no toque) e trocar a cidade manualmente. O formulário de busca
 // fica escondido até tocar em "trocar cidade".
@@ -281,19 +340,41 @@ function acoesCartao(cidade: Cidade): string {
     </form>`;
 }
 
-function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean): string {
-  const clima = climaDe(dia.codigo);
-  const onde = cidade.fonte === 'gps' ? `📍 ${esc(cidade.nome)}` : esc(cidade.nome);
+function cartaoHoje(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote: PacoteTempo, isoHoje: string): string {
+  const agora=pacote.agora;
+  const clima=climaDe(agora?.codigo ?? dia.codigo);
+  const onde=cidade.fonte==='gps'?`📍 ${esc(cidade.nome)}`:esc(cidade.nome);
+  const tempAgora=agora?.temp ?? dia.max;
+  const sensacao=agora?.sensacao ?? dia.max;
+  const nivel=nivelCalor(sensacao,dia.max);
+  const atualizado=new Date(pacote.buscadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+  const stat=(rot:string,val:string)=>`<span class="tempo-stat"><small>${rot}</small><strong>${val}</strong></span>`;
+  const horas=pacote.horas.length?`<div class="tempo-horas" aria-label="Previsão das próximas horas">${pacote.horas.map(h=>
+    `<span class="tempo-hora"><strong>${h.temp}°</strong><span class="tempo-hora-icone">${iconeTempo(climaDe(h.codigo))}</span><small>${h.rotulo}</small>${h.chuva>=20?`<small class="tempo-hora-chuva">💧${h.chuva}%</small>`:''}</span>`).join('')}</div>`:'';
   return `
   <div class="tempo-cartao tempo-fundo-${clima}" data-versao="${VERSAO_TEMPO}" role="status"
-    aria-label="Previsão de hoje em ${esc(cidade.nome)}: ${ROTULO[clima]}, ${dia.min} a ${dia.max} graus, chance de chuva ${dia.chuva} por cento">
-    <span class="tempo-cartao-icone">${iconeTempo(clima, true)}</span>
-    <span class="tempo-cartao-meio">
-      <small>${onde}${cidade.uf ? `/${esc(cidade.uf)}` : ''} · ${ehHoje ? 'hoje' : 'próximo dia'}</small>
-      <strong>${dia.max}° <em>${ROTULO[clima]}</em></strong>
-      <small class="tempo-cartao-min">mínima de ${dia.min}°</small>
-    </span>
-    <span class="tempo-cartao-chuva"><small>chuva</small><strong>${dia.chuva}%</strong></span>
+    aria-label="Tempo agora em ${esc(cidade.nome)}: ${tempAgora} graus, ${ROTULO[clima]}, sensação de ${sensacao} graus">
+    <div class="tempo-cena" aria-hidden="true"><span class="tempo-cena-sol"></span><span class="tempo-cena-nuvem n1"></span><span class="tempo-cena-nuvem n2"></span><span class="tempo-cena-montanha"></span></div>
+    ${avisoHidratacao(nivel,sensacao,isoHoje)}
+    <div class="tempo-topo">
+      <span class="tempo-cartao-meio">
+        <small class="tempo-onde">${onde}${cidade.uf?`/${esc(cidade.uf)}`:''} · ${ehHoje?'agora':'próximo dia'} · atualizado ${atualizado}</small>
+        <strong class="tempo-agora-num">${tempAgora}°</strong>
+        <span class="tempo-condicao">${ROTULO[clima].charAt(0).toUpperCase()+ROTULO[clima].slice(1)} · sensação térmica de ${sensacao}°</span>
+        ${nivel?`<span class="tempo-alerta-calor nivel-${nivel}">🌡️ ${ROTULO_CALOR[nivel]} · máxima de ${dia.max}° hoje</span>`:''}
+      </span>
+      <span class="tempo-cartao-icone">${iconeTempo(clima,true)}</span>
+    </div>
+    ${horas}
+    <div class="tempo-stats">
+      ${stat('mínima / máxima',`${dia.min}° / ${dia.max}°`)}
+      ${stat('chance de chuva',dia.chuva+'%')}
+      ${agora?stat('umidade',agora.umidade+'%'):''}
+      ${agora?stat('vento',agora.vento+' km/h'):''}
+      ${dia.uv!=null?stat('índice UV',String(dia.uv).replace('.',',')):''}
+      ${dia.nascer?stat('nascer do sol',dia.nascer):''}
+      ${dia.por?stat('pôr do sol',dia.por):''}
+    </div>
     ${acoesCartao(cidade)}
   </div>`;
 }
@@ -374,6 +455,10 @@ async function nomeDaCoordenada(lat: number, lon: number): Promise<{ nome: strin
 }
 
 function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
+  raiz.querySelector<HTMLButtonElement>('[data-hidratacao-ok]')?.addEventListener('click', (e) => {
+    try { localStorage.setItem('escala-facil:hidratacao-' + isoHoje, 'ok'); } catch {}
+    (e.currentTarget as HTMLElement).closest('.tempo-hidratacao')?.remove();
+  });
   const status = raiz.querySelector<HTMLElement>('[data-tempo-status]');
   const avisar = (texto: string) => {
     if (!status) return;
@@ -382,7 +467,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
   };
 
   raiz.querySelector<HTMLButtonElement>('[data-tempo-tentar]')
-    ?.addEventListener('click', () => { void iniciarTempo(isoHoje); });
+    ?.addEventListener('click', () => { void iniciarTempo(isoHoje, trabalhandoHojeAtual); });
 
   const botaoLocal = raiz.querySelector<HTMLButtonElement>('[data-tempo-localizar]');
   botaoLocal?.addEventListener('click', () => {
@@ -404,7 +489,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
             localStorage.setItem(CHAVE_CIDADE, JSON.stringify(cidade));
             localStorage.removeItem(CHAVE_CACHE);
           } catch { /* segue sem salvar */ }
-          void iniciarTempo(isoHoje);
+          void iniciarTempo(isoHoje, trabalhandoHojeAtual);
         })();
       },
       (erro) => {
@@ -455,7 +540,7 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
               localStorage.setItem(CHAVE_CIDADE, JSON.stringify(escolhida));
               localStorage.removeItem(CHAVE_CACHE);
             } catch { /* segue sem salvar */ }
-            void iniciarTempo(isoHoje);
+            void iniciarTempo(isoHoje, trabalhandoHojeAtual);
           }));
       } catch {
         erro.textContent = 'Sem conexão para buscar a cidade agora. Tenta de novo daqui a pouco.';
@@ -472,24 +557,32 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
  * rede falhar, ele mostra o erro com tentar de novo/localização em
  * vez de sumir — e calendário/folgas seguem intactos.
  */
-export async function iniciarTempo(isoHoje: string) {
+export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, silencioso = false) {
+  trabalhandoHojeAtual = trabalhandoHoje;
   const espaco = document.getElementById('tempo-hoje');
   if (!espaco) return;
   const cidade = cidadeSalva();
-  espaco.innerHTML = cartaoCarregando(cidade);
-  ligarAcoes(espaco, isoHoje);
+  if (!silencioso) { espaco.innerHTML = cartaoCarregando(cidade); ligarAcoes(espaco, isoHoje); }
   try {
-    const dias = await buscarPrevisao(cidade);
+    const pacote = await buscarPacote(cidade);
+    const dias = pacote.dias;
     // A tela pode ter mudado enquanto buscava (sair, editar escala…).
     if (!document.body.contains(espaco)) return;
+    pacoteAtual = pacote; cidadeAtual = cidade;
     previsaoAtual = new Map(dias.map((d) => [d.iso, d]));
     const dia = previsaoAtual.get(isoHoje)
       ?? dias.find((d) => d.iso >= isoHoje)
       ?? dias[0];
-    espaco.innerHTML = cartaoHoje(cidade, dia, dia.iso === isoHoje);
+    espaco.innerHTML = cartaoHoje(cidade, dia, dia.iso === isoHoje, pacote, isoHoje);
     ligarAcoes(espaco, isoHoje);
     aplicarTempoNoCalendario();
     preencherFolgas();
+    window.clearInterval(relogioAtualizacao);
+    relogioAtualizacao = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && document.getElementById('tempo-hoje')) {
+        void iniciarTempo(isoHoje, trabalhandoHojeAtual, true);
+      }
+    }, CACHE_MS);
   } catch {
     if (!document.body.contains(espaco)) return;
     previsaoAtual = new Map();
