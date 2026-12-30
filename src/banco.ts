@@ -195,7 +195,7 @@ export async function lancarBanco(
 ): Promise<string | null> {
   if (!supabase || !usuarioId) return 'Entre de novo para lançar as horas.';
   if (estado.disponivel === false) {
-    return 'O saldo ainda não está ativo no banco. Rode a migração nova no Supabase.';
+    return 'O saldo de banco de horas ainda está sendo ativado. Tente de novo mais tarde.';
   }
   const { data, error } = await consultar<{ saldo_minutos: number; delta_minutos: number }>(
     (signal) => supabase!
@@ -213,7 +213,7 @@ export async function lancarBanco(
     if (ehMigracaoFaltando(error)) {
       estado.disponivel = false;
       avisar();
-      return 'O saldo ainda não está ativo no banco. Rode a migração nova no Supabase.';
+      return 'O saldo de banco de horas ainda está sendo ativado. Tente de novo mais tarde.';
     }
     if (ehErroDeRede(error)) mostrarDesconectado();
     return mensagemAmigavel(error, 'Não consegui lançar as horas agora. Tente de novo.');

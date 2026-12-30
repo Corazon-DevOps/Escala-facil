@@ -11,14 +11,19 @@
 // É só uma camada visual: não mexe em login, escala, dados nem
 // notificações, e some do caminho sozinha depois do Ano Novo.
 
-export const VERSAO_NATAL = 'ano-novo-v45-video';
+export const VERSAO_NATAL = 'ano-novo-v46-video-inteiro';
 
 const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-ano-novo-video:ultimo-dia';
 const PRIMEIRO_DIA = '2026-12-30';
 const ULTIMO_DIA = '2027-01-02';
-// Tempo mínimo visível: os 10 segundos completos do vídeo, para
-// o salto 2026→2027 e os fogos aparecerem inteiros.
-const DURACAO_MINIMA_MS = 10_000;
+// v46 (Geovane, 30/12: "a entrada do video esta cortando
+// rapidamente"): o relógio NÃO conta da abertura da tela — se o
+// download demorava 3s, o vídeo só tocava 7s e cortava antes
+// dos fogos. Agora conta do primeiro frame tocando: duração
+// inteira do vídeo (~10s) + uma segurada no frame final.
+const DURACAO_POSTER_MS = 10_000; // sem vídeo: poster+mensagem
+const SEGURADA_FINAL_MS = 1_400; // respiro no "FELIZ ANO NOVO"
+const ESPERA_MAXIMA_VIDEO_MS = 6_000; // vídeo não começou: poster assume
 const POSTER = '/media/natal-abertura-poster.jpg';
 const VIDEO = '/media/natal-abertura.mp4';
 
@@ -133,38 +138,51 @@ export function iniciarAberturaNatalina(agora = new Date()) {
   const aoTeclar = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Enter') fechar();
   };
-  // Fechamento automático nunca antes de 10s completos de tela,
-  // contados da abertura — mesmo se o vídeo acabar/falhar antes,
-  // o último frame/poster segura até completar. Fechar na mão
+  // Fechamento automático só depois do vídeo INTEIRO tocar
+  // (contado do primeiro frame) + segurada no frame final.
+  // Sem vídeo (poster), segura DURACAO_POSTER_MS. Fechar na mão
   // (Entrar/Pular/Esc) continua imediato.
   const inicio = performance.now();
   const agendarFechamento = (ms: number) => {
     window.clearTimeout(relogio);
-    const decorrido = performance.now() - inicio;
-    const espera = Math.max(ms, DURACAO_MINIMA_MS - decorrido, 0);
-    relogio = window.setTimeout(fechar, espera);
+    relogio = window.setTimeout(fechar, Math.max(ms, 0));
   };
 
-  agendarFechamento(DURACAO_MINIMA_MS);
-
-  if (video) {
+  if (!video) {
+    agendarFechamento(DURACAO_POSTER_MS);
+  } else {
+    // Se o vídeo não começar a tocar a tempo (rede lenta), o
+    // poster segura a tela e fecha no tempo do poster — nunca
+    // prende a pessoa esperando download.
+    agendarFechamento(ESPERA_MAXIMA_VIDEO_MS + DURACAO_POSTER_MS);
     video.muted = true;
     video.defaultMuted = true;
     video.playbackRate = 1; // velocidade normal, sem acelerar
+    let comecou = false;
     video.addEventListener('playing', () => {
       video.playbackRate = 1;
-      // Total de tela: 10s completos desde a abertura (o vídeo tem
-      // ~10s; se acabar um tico antes, o frame final segura).
-      agendarFechamento(0);
+      // Retomada de buffering recalcula pelo que falta tocar:
+      // travar no meio nunca faz o relógio cortar o final.
+      comecou = true;
+      const duracao = Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration : 10;
+      const restanteMs = Math.max(duracao - video.currentTime, 0) * 1000;
+      agendarFechamento(restanteMs + SEGURADA_FINAL_MS);
     });
-    // Vídeo acabou: segura o último frame até completar os 10s.
-    video.addEventListener('ended', () => agendarFechamento(0));
+    video.addEventListener('waiting', () => window.clearTimeout(relogio));
+    // Vídeo acabou: segura o último frame ("FELIZ ANO NOVO").
+    video.addEventListener('ended', () => agendarFechamento(SEGURADA_FINAL_MS));
     const falharParaPoster = () => {
-      if (fechada) return;
+      if (fechada || comecou) return;
       video.remove(); // o poster de fundo continua na tela
-      agendarFechamento(0);
+      const decorrido = performance.now() - inicio;
+      agendarFechamento(Math.max(DURACAO_POSTER_MS - decorrido, 0));
     };
     video.addEventListener('error', falharParaPoster, true);
+    // Começa do frame zero: nada de entrar no meio do salto.
+    video.addEventListener('loadedmetadata', () => {
+      try { video.currentTime = 0; } catch { /* já está no início */ }
+    }, { once: true });
     video.play().catch(falharParaPoster);
   }
 

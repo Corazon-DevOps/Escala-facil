@@ -123,9 +123,8 @@ function cartaoSaldoHTML(): string {
   if (banco.disponivel === false) {
     return `<section class="sidebar-saldo indisponivel" aria-label="Saldo de banco de horas">
       <p class="sidebar-saldo-rotulo">Saldo de banco de horas</p>
-      <p class="sidebar-saldo-aviso">Quase lá: falta rodar a migração
-      <code>20261219080000_saldo_banco_horas.sql</code> no Supabase para
-      ativar o saldo. O resto do app segue normal.</p>
+      <p class="sidebar-saldo-aviso">O saldo de banco de horas ainda
+      está sendo ativado. O resto do app segue normal.</p>
     </section>`;
   }
   if (banco.disponivel === null) {
@@ -598,9 +597,8 @@ function dataMovimentacao(m: MovimentacaoBanco): string {
 export function extratoBancoHTML(): string {
   const banco = estadoBanco();
   if (banco.disponivel === false) {
-    return `<p class="alerta">O saldo ainda não está ativo no banco.
-      Rode a migração <code>20261219080000_saldo_banco_horas.sql</code> no
-      SQL Editor do Supabase para liberar.</p>`;
+    return `<p class="alerta">O saldo de banco de horas ainda está
+      sendo ativado. Tente de novo mais tarde.</p>`;
   }
   if (banco.disponivel === null) {
     return '<p class="admin-abrindo"><span class="admin-spinner" aria-hidden="true"></span> Carregando o histórico…</p>';

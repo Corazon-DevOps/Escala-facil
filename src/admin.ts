@@ -11,23 +11,8 @@ import { modeloPorId, infoDoDia, hoje, formatarCompleto, formatarDia, formatarMe
 import type { Session } from '@supabase/supabase-js';
 import { formatarMinutos, formatarMinutosComSinal, lerHoras } from './banco';
 
-/** E-mails que enxergam o link "Admin" mesmo antes da migração rodar. */
-const EMAILS_ADMIN = ['eclesia082@gmail.com'];
-
-export function emailEhAdmin(email: string | undefined): boolean {
-  return !!email && EMAILS_ADMIN.includes(email.trim().toLowerCase());
-}
-
-/** Pergunta ao banco (RPC eh_admin) via proxy same-origin (fallback direto), sem getSession. */
-export async function verificarAdmin(session: Session): Promise<boolean> {
-  if (!supabase) return false;
-  const { data, error } = await restPainel<boolean>(
-    CONFIG_REST, 'rpc/eh_admin', session.access_token || tokenSalvo(), 5_000,
-    'admin: verificarAdmin', {},
-  );
-  if (!error && typeof data === 'boolean') return data;
-  return emailEhAdmin(session.user.email);
-}
+import { emailEhAdmin } from './admin-check';
+export { emailEhAdmin, verificarAdmin } from './admin-check';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);

@@ -22,7 +22,8 @@ import {
 } from './escala';
 import type { Session } from '@supabase/supabase-js';
 import { iniciarConviteInstalacao, agendarConviteInstalacao } from './instalar';
-import { telaAdmin, verificarAdmin, emailEhAdmin } from './admin';
+import { verificarAdmin, emailEhAdmin } from './admin-check';
+import { observarModais } from './foco-modal';
 import { consultar, restViaProxy, restDireto, tokenSalvo } from './consultar';
 import { sininhoHTML, ligarSininho, iniciarNotificacoes, pararNotificacoes, notificarFolgaChegou, notificarFeriadoSemana, notificarNovidadesApp } from './notificacoes';
 import { feriadoNaData, feriadosNosProximosDias, abrirModalFeriado } from './feriados';
@@ -38,7 +39,21 @@ import {
   iniciarBanco, pararBanco, carregarBanco, estadoBanco,
   formatarMinutos, lerHoras,
 } from './banco';
-import { iniciarTempo, aplicarTempoNoCalendario, cartaoTempoDoDia } from './tempo';
+// Clima (tempo.ts) e painel admin (admin.ts) são os módulos mais
+// pesados e só servem logado: entram por import dinâmico, fora do
+// bundle da tela de login (v46, quick win invisível).
+type ModuloTempo = typeof import('./tempo');
+let tempoMod: ModuloTempo | null = null;
+let tempoPromise: Promise<ModuloTempo> | null = null;
+function carregarTempo(): Promise<ModuloTempo> {
+  tempoPromise ??= import('./tempo').then((m) => { tempoMod = m; return m; });
+  return tempoPromise;
+}
+const aplicarTempoNoCalendario = () => tempoMod?.aplicarTempoNoCalendario();
+const cartaoTempoDoDia = (iso: string, trabalhando: boolean) =>
+  tempoMod ? tempoMod.cartaoTempoDoDia(iso, trabalhando) : '';
+const iniciarTempo = (isoHoje: string, trabalhandoHoje = false) =>
+  carregarTempo().then((m) => m.iniciarTempo(isoHoje, trabalhandoHoje)).catch(() => {});
 
 const app = document.getElementById('app') as HTMLDivElement;
 
@@ -89,7 +104,31 @@ function ligarAnimacaoFolga() {
     return;
   }
   video.play().catch(() => { /* autoplay bloqueado: poster permanece */ });
+  // Pausa quando sai da tela ou a aba fica oculta (economia de
+  // bateria/dados, sem mudar nada visualmente). AbortController
+  // limpa os ouvintes da renderização anterior.
+  animacaoFolgaAbort?.abort();
+  const controle = new AbortController();
+  animacaoFolgaAbort = controle;
+  let visivelNaTela = true;
+  const sincronizar = () => {
+    if (!video.isConnected) { controle.abort(); return; }
+    if (visivelNaTela && !document.hidden) {
+      video.play().catch(() => { /* poster permanece */ });
+    } else {
+      video.pause();
+    }
+  };
+  const observador = new IntersectionObserver((entradas) => {
+    visivelNaTela = entradas.some((e) => e.isIntersecting);
+    sincronizar();
+  }, { threshold: 0.15 });
+  observador.observe(video);
+  controle.signal.addEventListener('abort', () => observador.disconnect());
+  document.addEventListener('visibilitychange', sincronizar, { signal: controle.signal });
 }
+
+let animacaoFolgaAbort: AbortController | null = null;
 
 function telaCarregando() {
   app.innerHTML = `${cabecalho()}
@@ -245,9 +284,38 @@ function telaNovaSenha(session: Session, mensagem = '') {
     btn.textContent = 'Salvando…';
     const { error } = await supabase.auth.updateUser({ password: senha });
     if (error) return telaNovaSenha(session, traduzErro(error.message));
-    const escala = await buscarEscala(session.user.id);
-    if (escala) telaResultado(session, escala);
-    else telaOnboarding(session);
+    const resultado = await buscarEscala(session.user.id);
+    if (resultado.tipo === 'ok') telaResultado(session, resultado.escala);
+    else if (resultado.tipo === 'sem') telaOnboarding(session);
+    else telaErroEscala(session);
+  });
+}
+
+// Erro ao buscar a escala (rede/servidor) NUNCA cai no onboarding:
+// reconfigurar por cima apagaria a escala salva (upsert). Mostra
+// tentar de novo, sem tocar em nada salvo.
+function telaErroEscala(session: Session) {
+  atualizarMenu(session, 'outra');
+  app.innerHTML = `${cabecalho(botaoSair())}
+  <main class="centro">
+    <section class="cartao estreito">
+      <p class="kicker">Ops</p>
+      <h2>Não consegui carregar sua escala</h2>
+      <p class="muted">Sua escala continua salva — foi só a conexão que
+      falhou agora. Confira a internet e tente de novo.</p>
+      <button class="btn btn-dark largo" type="button" id="btn-recarregar-escala">
+        Tentar de novo <span>→</span>
+      </button>
+    </section>
+  </main>
+  ${rodape()}`;
+  ligarSair();
+  document.getElementById('btn-recarregar-escala')?.addEventListener('click', async () => {
+    telaCarregando();
+    const resultado = await buscarEscala(session.user.id);
+    if (resultado.tipo === 'ok') { escalaAtual = resultado.escala; telaResultado(session, resultado.escala); }
+    else if (resultado.tipo === 'sem') telaOnboarding(session);
+    else telaErroEscala(session);
   });
 }
 
@@ -274,8 +342,13 @@ interface LinhaEscala {
   data_inicio: string;
 }
 
-async function buscarEscala(userId: string): Promise<Escala | null> {
-  if (!supabase) return null;
+type ResultadoEscala =
+  | { tipo: 'ok'; escala: Escala }
+  | { tipo: 'sem' }
+  | { tipo: 'erro' };
+
+async function buscarEscala(userId: string): Promise<ResultadoEscala> {
+  if (!supabase) return { tipo: 'erro' };
   // Tempo limite DURO (Promise.race em consultar): o abort sozinho não
   // cancela chamada presa antes do fetch (sessão/refresh travado).
   const { data, error } = await consultar<LinhaEscala>(
@@ -290,9 +363,12 @@ async function buscarEscala(userId: string): Promise<Escala | null> {
     'buscarEscala',
   );
   if (error && ehErroDeRede(error)) mostrarDesconectado();
-  if (error || !data) return null;
+  // Erro (rede/timeout/servidor) é diferente de "ainda não tem
+  // escala": só 'sem' pode ir para o onboarding.
+  if (error) return { tipo: 'erro' };
+  if (!data) return { tipo: 'sem' };
   const linha = data;
-  return { nome: linha.nome, modelo: linha.modelo, etapa: linha.etapa, dataInicio: linha.data_inicio };
+  return { tipo: 'ok', escala: { nome: linha.nome, modelo: linha.modelo, etapa: linha.etapa, dataInicio: linha.data_inicio } };
 }
 
 async function salvarEscala(userId: string, escala: Escala): Promise<string | null> {
@@ -615,6 +691,14 @@ function ligarSair() {
 
 async function abrirAdmin(session: Session) {
   atualizarMenu(session, 'admin');
+  let telaAdmin: typeof import('./admin').telaAdmin;
+  try {
+    ({ telaAdmin } = await import('./admin'));
+  } catch {
+    // Chunk não baixou (offline): avisa sem quebrar a tela atual.
+    mostrarDesconectado();
+    return;
+  }
   await telaAdmin(app, session, {
     cabecalho,
     rodape,
@@ -696,7 +780,7 @@ function telaBanco(session: Session, redesenho = false) {
         <p class="sidebar-saldo-rotulo">Saldo de banco de horas</p>
         <p class="banco-cartao-numero">${banco.disponivel === null ? '…' : esc(formatarMinutos(saldo))}</p>
         <p class="sidebar-saldo-detalhe">${banco.disponivel === false
-          ? 'Falta ativar o saldo no banco (migração nova no Supabase).'
+          ? 'O saldo de banco de horas ainda está sendo ativado. O resto do app segue normal.'
           : saldo > 0
             ? `Rende ${dias >= 10 ? Math.floor(dias) : dias.toFixed(1).replace('.', ',')} ${dias < 2 ? 'dia' : 'dias'} de banco · 1 dia = ${esc(formatarMinutos(porDia))}`
             : saldo === 0
@@ -1290,7 +1374,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
   const desenharLista = () => {
     const atuais = marcacoes.filter((m) => m.data === iso);
     listaEl.innerHTML = marcacoesIndisponivel
-      ? '<p class="alerta">As marcações ainda não estão ativas no banco. Rode a migração nova no SQL Editor do Supabase para liberar.</p>'
+      ? '<p class="alerta">As marcações ainda estão sendo ativadas. Tente de novo mais tarde.</p>'
       : atuais.length
         ? atuais.map((m) => `<div class="marcacao-item">
             <span class="marcacao-icone">${m.tipo === 'banco_horas' ? '⏱️' : '📌'}</span>
@@ -1341,7 +1425,7 @@ function abrirCartaoDia(session: Session, escala: Escala, data: Date, aoMudar: (
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!supabase) return;
-    if (marcacoesIndisponivel) return mostrarErro('Rode a migração nova no Supabase para ativar as marcações.');
+    if (marcacoesIndisponivel) return mostrarErro('As marcações ainda estão sendo ativadas. Tente de novo mais tarde.');
     const tipo = tipoEscolhido();
     const titulo = campoTitulo.value.trim() || (tipo === 'banco_horas' ? 'Banco de horas' : 'Evento');
     const observacao = campoObs.value.trim();
@@ -1519,11 +1603,13 @@ async function iniciar() {
     iniciarBanco(session);
     await buscarMinhaTurma();
     souAdmin = emailEhAdmin(session.user.email) || (await verificarAdmin(session));
-    const escala = await buscarEscala(session.user.id);
-    escalaAtual = escala;
+    void carregarTempo(); // pré-carrega o clima já logado
+    const resultado = await buscarEscala(session.user.id);
+    escalaAtual = resultado.tipo === 'ok' ? resultado.escala : null;
     if (location.hash === '#admin') return abrirAdmin(session);
-    if (escala) telaResultado(session, escala);
-    else telaOnboarding(session);
+    if (resultado.tipo === 'ok') telaResultado(session, resultado.escala);
+    else if (resultado.tipo === 'sem') telaOnboarding(session);
+    else telaErroEscala(session);
   };
 
   let recuperandoSenha = false;
@@ -1538,7 +1624,10 @@ async function iniciar() {
     // Adia para fora do callback: consultar o Supabase aqui dentro pode
     // travar na trava interna de autenticação (a tela ficava "abrindo…"
     // para sempre). O setTimeout solta a trava antes das consultas.
-    if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT') {
+    // INITIAL_SESSION: se o getSession do boot estourou os 6s e
+    // caiu na tela de login, a sessão válida que chega depois
+    // entra sozinha (a deduplicação evita reprocessar).
+    if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT' || evento === 'INITIAL_SESSION') {
       setTimeout(() => { void tratarSessao(session); }, 0);
     }
   });
@@ -1565,12 +1654,13 @@ iniciarOffline(() => {
       await buscarMinhaTurma();
       void carregarBanco();
       if (location.hash === '#admin') return abrirAdmin(sessaoAtual!);
-      const escala = await buscarEscala(sessaoAtual!.user.id);
-      if (escala) { escalaAtual = escala; telaResultado(sessaoAtual!, escala); }
+      const resultado = await buscarEscala(sessaoAtual!.user.id);
+      if (resultado.tipo === 'ok') { escalaAtual = resultado.escala; telaResultado(sessaoAtual!, resultado.escala); }
     })();
   }
 });
 iniciarMenu();
+observarModais();
 iniciarConviteInstalacao();
 void iniciar();
 
