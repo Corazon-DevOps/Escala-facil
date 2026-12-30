@@ -10,15 +10,14 @@
 // HISTORICO, suba VERSAO_ATUAL e ajuste o texto do aviso. O aviso é
 // único por versão (aparelho + banco), então ninguém recebe repetido.
 
-export const VERSAO_CENTRAL = 'central-v44-atualizacoes';
-export const VERSAO_ATUAL = 'v44';
+export const VERSAO_CENTRAL = 'central-v45-atualizacoes';
+export const VERSAO_ATUAL = 'v45';
 
 export const AVISO_NOVIDADES = {
-  titulo: `🌦️ Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
+  titulo: `🎆 Novidades no Escala Fácil · ${VERSAO_ATUAL}`,
   corpo:
-    'A página Clima & Tempo agora combina com o Escala Fácil: bege, ' +
-    'verde e laranja do sol no lugar do azul — mesmo layout que cabe ' +
-    'certinho no celular, com a cara do app.',
+    'A abertura de fim de ano trocou: agora é o salto de 2026 para ' +
+    '2027, com fogos — uma vez por dia até 2 de janeiro. Feliz Ano Novo!',
 };
 
 interface VersaoApp {
@@ -35,6 +34,19 @@ interface VersaoApp {
 // novidade entrou no app.
 export const HISTORICO: VersaoApp[] = [
   {
+    versao: 'v45',
+    data: '30/12/2026',
+    emoji: '🎆',
+    titulo: 'Abertura de Ano Novo',
+    resumo: 'O Papai Noel deu lugar ao salto de 2026 para 2027.',
+    itens: [
+      'Nova abertura em vídeo: o salto do penhasco de 2026 para 2027, com fogos, sem som, uma vez por dia até 2 de janeiro',
+      'Botão Pular continua fechando na hora, e quem prefere menos movimento ou economiza dados vê a imagem com a mensagem',
+      'Que 2027 traga saúde, descanso e folgas bem aproveitadas — e se for comemorar, bebeu, não dirija',
+    ],
+    destaque: true,
+  },
+  {
     versao: 'v44',
     data: '26/12/2026',
     emoji: '🌦️',
@@ -46,7 +58,6 @@ export const HISTORICO: VersaoApp[] = [
       'Mesmo layout responsivo: nada cortado, nada sobreposto, em qualquer tela',
       'No tema escuro do app, a página do tempo acompanha em verde profundo',
     ],
-    destaque: true,
   },
   {
     versao: 'v43',

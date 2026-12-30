@@ -1,21 +1,24 @@
-// Abertura natalina temporária (v31): vídeo enviado por Geovane —
-// Papai Noel colocando a estrela na árvore, com neve — em tela cheia,
-// sem som, 1 vez por dia por aparelho, só até 01/01/2027 inclusive.
-// Fica visível por 6 segundos completos: se o vídeo terminar antes,
-// o último frame/poster segura até completar; só Entrar/Pular/Esc
-// fecha antes. Se o vídeo não carregar/tocar, ou com
-// prefers-reduced-motion/economia de dados, poster + mensagem
-// também seguram os 6s.
+// Abertura de Ano Novo temporária (v45, substitui o Papai Noel da
+// v31 a pedido de Geovane em 30/12/2026): vídeo enviado por ele —
+// salto do penhasco 2026 para 2027, fogos e "FELIZ ANO NOVO" — em
+// tela cheia, sem som, 1 vez por dia por aparelho, de 30/12/2026
+// até 02/01/2027 inclusive. Fica visível pelos 10 segundos
+// completos do vídeo (o desfecho com os fogos é no fim): se o
+// vídeo terminar antes, o último frame/poster segura até
+// completar; só Entrar/Pular/Esc fecha antes. Se o vídeo não
+// carregar/tocar, ou com prefers-reduced-motion/economia de
+// dados, poster + mensagem também seguram os 10s.
 // É só uma camada visual: não mexe em login, escala, dados nem
 // notificações, e some do caminho sozinha depois do Ano Novo.
 
-export const VERSAO_NATAL = 'natal-v31-seis-segundos';
+export const VERSAO_NATAL = 'ano-novo-v45-video';
 
-const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-natal-video:ultimo-dia';
-const PRIMEIRO_DIA = '2026-12-20';
-const ULTIMO_DIA = '2027-01-01';
-// Tempo mínimo visível pedido por Geovane: 6 segundos completos.
-const DURACAO_MINIMA_MS = 6_000;
+const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-ano-novo-video:ultimo-dia';
+const PRIMEIRO_DIA = '2026-12-30';
+const ULTIMO_DIA = '2027-01-02';
+// Tempo mínimo visível: os 10 segundos completos do vídeo, para
+// o salto 2026→2027 e os fogos aparecerem inteiros.
+const DURACAO_MINIMA_MS = 10_000;
 const POSTER = '/media/natal-abertura-poster.jpg';
 const VIDEO = '/media/natal-abertura.mp4';
 
@@ -79,21 +82,21 @@ export function iniciarAberturaNatalina(agora = new Date()) {
   abertura.dataset.versao = VERSAO_NATAL;
   abertura.setAttribute('role', 'dialog');
   abertura.setAttribute('aria-modal', 'true');
-  abertura.setAttribute('aria-label', 'Boas festas');
+  abertura.setAttribute('aria-label', 'Feliz Ano Novo');
   abertura.innerHTML = `
     <img class="natal-fundo" src="${POSTER}" alt="" aria-hidden="true" />
     ${tocarVideo ? `
     <video class="natal-video" autoplay muted playsinline preload="auto"
-      poster="${POSTER}" aria-label="Animação de Natal: Papai Noel colocando a estrela na árvore, com neve caindo">
+      poster="${POSTER}" aria-label="Animação de Ano Novo: salto do penhasco de 2026 para 2027, com fogos de artifício">
       <source src="${VIDEO}" type="video/mp4" />
     </video>` : `
     <img class="natal-video" src="${POSTER}"
-      alt="Papai Noel colocando a estrela na árvore de Natal, com neve caindo" />`}
+      alt="Salto do penhasco de 2026 para 2027, com fogos de artifício e a mensagem Feliz Ano Novo" />`}
     <div class="natal-veu" aria-hidden="true"></div>
     <button type="button" class="natal-pular">Pular</button>
     <div class="natal-miolo">
-      <h2>Boas festas! ✨</h2>
-      <p>Que seu Natal e Ano Novo sejam de descanso, família e folga bem aproveitada. 💚</p>
+      <h2>Feliz Ano Novo! 🎆</h2>
+      <p>Que 2027 traga saúde, descanso e folgas bem aproveitadas ao lado de quem você ama. Se for comemorar, cuide-se: bebeu, não dirija. 💚</p>
       <button type="button" class="natal-entrar">Entrar →</button>
     </div>`;
   document.body.appendChild(abertura);
@@ -130,7 +133,7 @@ export function iniciarAberturaNatalina(agora = new Date()) {
   const aoTeclar = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Enter') fechar();
   };
-  // Fechamento automático nunca antes de 6s completos de tela,
+  // Fechamento automático nunca antes de 10s completos de tela,
   // contados da abertura — mesmo se o vídeo acabar/falhar antes,
   // o último frame/poster segura até completar. Fechar na mão
   // (Entrar/Pular/Esc) continua imediato.
@@ -150,11 +153,11 @@ export function iniciarAberturaNatalina(agora = new Date()) {
     video.playbackRate = 1; // velocidade normal, sem acelerar
     video.addEventListener('playing', () => {
       video.playbackRate = 1;
-      // Total de tela: 6s completos desde a abertura (o vídeo tem
-      // ~6s; se acabar um tico antes, o frame final segura).
+      // Total de tela: 10s completos desde a abertura (o vídeo tem
+      // ~10s; se acabar um tico antes, o frame final segura).
       agendarFechamento(0);
     });
-    // Vídeo acabou: segura o último frame até completar os 6s.
+    // Vídeo acabou: segura o último frame até completar os 10s.
     video.addEventListener('ended', () => agendarFechamento(0));
     const falharParaPoster = () => {
       if (fechada) return;
