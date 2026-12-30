@@ -13,7 +13,8 @@
 
 export const VERSAO_NATAL = 'ano-novo-v46-video-inteiro';
 
-const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-ano-novo-video:ultimo-dia';
+// Chave v46: quem viu a versão cortada hoje vê a inteira uma vez.
+const CHAVE_ULTIMO_DIA = 'escala-facil:abertura-ano-novo-video-v46:ultimo-dia';
 const PRIMEIRO_DIA = '2026-12-30';
 const ULTIMO_DIA = '2027-01-02';
 // v46 (Geovane, 30/12: "a entrada do video esta cortando
