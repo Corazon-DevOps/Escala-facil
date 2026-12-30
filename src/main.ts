@@ -660,7 +660,7 @@ let sessaoAtual: Session | null = null;
 let escalaAtual: Escala | null = null;
 let souAdmin = false;
 let turmaAtual: string | null = null;
-let telaAtualGlobal: 'escala' | 'perfil' | 'banco' | 'admin' | 'outra' = 'outra';
+let telaAtualGlobal: 'escala' | 'perfil' | 'banco' | 'admin' | 'comunidade' | 'outra' = 'outra';
 
 const ICONE_PAINEL = `<svg class="nav-icone" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
 
@@ -675,7 +675,7 @@ function botaoSair(): string {
 
 async function sairDoApp() {
   fecharMenu();
-  if (location.hash === '#admin') history.replaceState(null, '', location.pathname);
+  if (location.hash === '#admin' || location.hash === '#comunidade') history.replaceState(null, '', location.pathname);
   await supabase?.auth.signOut();
 }
 
@@ -713,6 +713,43 @@ async function abrirAdmin(session: Session) {
 }
 
 
+// Comunidade CLT (v47, silenciosa): rede social dos colegas em
+// construção. Só o admin enxerga a entrada e só ele entra por
+// enquanto — para os demais usuários nada muda. O módulo entra por
+// import dinâmico: quem não abre não baixa nada.
+async function abrirComunidade(session: Session) {
+  if (!souAdmin) {
+    history.replaceState(null, '', location.pathname);
+    if (escalaAtual) telaResultado(session, escalaAtual);
+    else telaOnboarding(session);
+    return;
+  }
+  atualizarMenu(session, 'comunidade');
+  let telaComunidade: typeof import('./comunidade').telaComunidade;
+  try {
+    ({ telaComunidade } = await import('./comunidade'));
+  } catch {
+    mostrarDesconectado();
+    return;
+  }
+  await telaComunidade(app, {
+    session,
+    nome: nomeDaSessao(session, escalaAtual) || escalaAtual?.nome || 'Geovane',
+    turma: turmaAtual,
+    escala: escalaAtual,
+    souAdmin,
+    cabecalho,
+    rodape: rodape(),
+    botaoSair,
+    ligarSair,
+    voltar: () => {
+      history.replaceState(null, '', location.pathname);
+      if (escalaAtual) telaResultado(session, escalaAtual);
+      else telaOnboarding(session);
+    },
+  });
+}
+
 // ---------- menu lateral (sidebar) ----------
 
 function atualizarMenu(session: Session, tela: typeof telaAtualGlobal) {
@@ -738,6 +775,10 @@ function atualizarMenu(session: Session, tela: typeof telaAtualGlobal) {
       painelAdmin: () => {
         history.replaceState(null, '', '#admin');
         void abrirAdmin(session);
+      },
+      comunidade: () => {
+        history.replaceState(null, '', '#comunidade');
+        void abrirComunidade(session);
       },
       sair: () => { void sairDoApp(); },
       aoMudarBanco: () => {
@@ -1607,6 +1648,7 @@ async function iniciar() {
     const resultado = await buscarEscala(session.user.id);
     escalaAtual = resultado.tipo === 'ok' ? resultado.escala : null;
     if (location.hash === '#admin') return abrirAdmin(session);
+    if (location.hash === '#comunidade') return abrirComunidade(session);
     if (resultado.tipo === 'ok') telaResultado(session, resultado.escala);
     else if (resultado.tipo === 'sem') telaOnboarding(session);
     else telaErroEscala(session);
