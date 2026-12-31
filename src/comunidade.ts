@@ -18,7 +18,7 @@ import {
 } from './escala';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'comunidade-v47-admin-silencioso';
+export const VERSAO_COMUNIDADE = 'comunidade-v48-chat-dedicado-padding';
 
 export interface ContextoComunidade {
   session: Session;
@@ -416,6 +416,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   let timerDigitando = 0;
   let timerRecarregar = 0;
   let ultimoBroadcastDigitando = 0;
+  let historicoChat = false; // empurramos #comunidade/bate-papo no history
 
   const depois = (ms: number, fn: () => void) => {
     const t = window.setTimeout(() => { if (estado.ativo) fn(); }, ms);
@@ -430,6 +431,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     window.clearTimeout(timerDigitando);
     window.clearTimeout(timerRecarregar);
     window.removeEventListener('beforeunload', limpar);
+    window.removeEventListener('popstate', aoVoltarHistorico);
+    document.body.classList.remove('comu-chat-aberto');
     if (canalRealtime && supabase) {
       const canal = canalRealtime;
       canalRealtime = null;
@@ -1434,8 +1437,20 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       }
       corpo += mensagemHTML(msg, lista[i - 1]);
     });
+    const canalAtual = CANAIS.find((c) => c.id === estado.canal);
     return `
-    <section class="comu-chat" aria-label="Bate-papo">
+    <section class="comu-chat-pagina" aria-label="Bate-papo da Comunidade CLT">
+      <header class="comu-chat-topo">
+        <button type="button" class="comu-voltar-btn" data-acao="fechar-chat" aria-label="Voltar para o feed">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span>Voltar</span>
+        </button>
+        <div class="comu-chat-titulo">
+          <h2>Bate-papo</h2>
+          <p><span class="comu-presenca-ponto" aria-hidden="true"></span>${totalOnline()} online agora${estado.modo === 'demo' ? ' · demonstração' : ''}</p>
+        </div>
+        <span class="comu-chat-canal-atual">${esc(canalAtual?.rotulo ?? 'Geral')}</span>
+      </header>
       <div class="comu-chips comu-canais" role="group" aria-label="Canal do bate-papo">
         ${CANAIS.map((c) => `<button type="button" class="comu-chip${estado.canal === c.id ? ' comu-chip-ativo' : ''}" data-acao="canal" data-valor="${c.id}" aria-pressed="${estado.canal === c.id}">${c.rotulo}</button>`).join('')}
       </div>
@@ -1451,12 +1466,12 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
           <span class="comu-digitando-pontos"><i></i><i></i><i></i></span>
           ${esc(estado.digitando.split(' ')[0])} está digitando…</div>` : ''}
       </div>
-      <div class="comu-chat-enviar">
+      <div class="comu-chat-rodape"><div class="comu-chat-enviar">
         <input type="text" class="comu-campo" placeholder="Mensagem para ${esc(CANAIS.find((c) => c.id === estado.canal)?.rotulo ?? 'o canal')}…"
           data-rascunho="chat" data-foco="chat" data-enter="enviar-msg" maxlength="800"
           value="${esc(estado.rascunhos['chat'] ?? '')}" aria-label="Escrever mensagem" autocomplete="off" />
-        <button type="button" class="comu-btn comu-btn-primario" data-acao="enviar-msg">Enviar</button>
-      </div>
+        <button type="button" class="comu-btn comu-btn-primario comu-enviar-btn" data-acao="enviar-msg">Enviar</button>
+      </div></div>
     </section>`;
   }
 
@@ -1706,8 +1721,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       </section>`;
     }
     if (!estado.aceitou) return regrasHTML();
+    if (estado.aba === 'chat') return chatHTML(); // página dedicada tela cheia
     const corpo = estado.aba === 'feed' ? feedHTML()
-      : estado.aba === 'chat' ? chatHTML()
       : estado.aba === 'quadro' ? quadroHTML()
       : denunciasHTML();
     return `${cabecalhoComunidadeHTML()}${corpo}${tabBarHTML()}`;
@@ -1723,6 +1738,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const selecao = ativoEl instanceof HTMLInputElement || ativoEl instanceof HTMLTextAreaElement
       ? ativoEl.selectionStart : null;
     const rolagemY = window.scrollY;
+    const chatAntes = raiz.querySelector<HTMLElement>('#comu-chat-corpo');
+    const chatScrollAntes = chatAntes ? chatAntes.scrollTop : null;
+    const chatNoFim = chatAntes
+      ? chatAntes.scrollHeight - chatAntes.scrollTop - chatAntes.clientHeight < 90 : false;
+    document.body.classList.toggle('comu-chat-aberto', estado.aba === 'chat' && estado.aceitou);
     raiz.innerHTML = conteudoHTML()
       + perfilSheetHTML()
       + denunciaSheetHTML()
@@ -1738,10 +1758,45 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     } else if (estado.aba !== 'chat') {
       window.scrollTo(0, rolagemY);
     }
-    if (estado.aba === 'chat' && estado.rolarChat) {
-      estado.rolarChat = false;
+    if (estado.aba === 'chat') {
       const corpo = raiz.querySelector<HTMLElement>('#comu-chat-corpo');
-      if (corpo) corpo.scrollTop = corpo.scrollHeight;
+      if (corpo) {
+        if (estado.rolarChat || chatNoFim) corpo.scrollTop = corpo.scrollHeight;
+        else if (chatScrollAntes !== null) corpo.scrollTop = chatScrollAntes;
+      }
+      estado.rolarChat = false;
+    }
+  }
+
+  function abrirChat() {
+    estado.aba = 'chat';
+    estado.menuAberto = null;
+    estado.pickerMsg = null;
+    estado.rolarChat = true;
+    if (location.hash !== '#comunidade/bate-papo') {
+      history.pushState(null, '', '#comunidade/bate-papo');
+      historicoChat = true;
+    }
+    render();
+  }
+  function fecharChat(voltarHistorico = true) {
+    estado.aba = 'feed';
+    estado.menuAberto = null;
+    estado.pickerMsg = null;
+    if (voltarHistorico && historicoChat) {
+      historicoChat = false;
+      history.back(); // popstate confirma; já estamos no feed
+    } else if (location.hash === '#comunidade/bate-papo') {
+      history.replaceState(null, '', '#comunidade');
+    }
+    render();
+    window.scrollTo(0, 0);
+  }
+  function aoVoltarHistorico() {
+    if (!estado.ativo) return;
+    if (estado.aba === 'chat' && location.hash !== '#comunidade/bate-papo') {
+      historicoChat = false;
+      fecharChat(false);
     }
   }
 
@@ -1770,13 +1825,18 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       case 'aceitar-regras':
         void aceitarRegras();
         break;
-      case 'aba':
-        estado.aba = (botao.dataset.valor ?? 'feed') as Aba;
+      case 'aba': {
+        const destino = (botao.dataset.valor ?? 'feed') as Aba;
+        if (destino === 'chat') { abrirChat(); break; }
+        estado.aba = destino;
         estado.menuAberto = null;
         estado.pickerMsg = null;
-        if (estado.aba === 'chat') estado.rolarChat = true;
         render();
         window.scrollTo(0, 0);
+        break;
+      }
+      case 'fechar-chat':
+        fecharChat();
         break;
       case 'filtro':
         estado.filtro = (botao.dataset.valor ?? 'tudo') as 'tudo' | Categoria;
@@ -1920,6 +1980,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   function aoTeclar(evento: KeyboardEvent) {
     const campo = evento.target as HTMLElement;
     if (evento.key === 'Escape') {
+      if (estado.aba === 'chat' && !estado.perfilAberto && !estado.denunciaAlvo && !estado.menuAberto) {
+        fecharChat();
+        return;
+      }
       if (estado.perfilAberto || estado.denunciaAlvo || estado.menuAberto) {
         estado.perfilAberto = null;
         estado.denunciaAlvo = null;
@@ -1946,6 +2010,12 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   raiz?.addEventListener('click', aoClicar);
   raiz?.addEventListener('input', aoDigitar);
   raiz?.addEventListener('keydown', aoTeclar);
+  window.addEventListener('popstate', aoVoltarHistorico);
+  if (location.hash === '#comunidade/bate-papo') {
+    estado.aba = 'chat';
+    estado.rolarChat = true;
+    historicoChat = true;
+  }
   render();
   await sondarECarregar();
 }
