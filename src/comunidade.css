@@ -657,3 +657,96 @@ body.comu-chat-aberto .comu + .rodape{display:none}
   .comu-presenca-linha .comu-tempo{display:none}
   .comu-tab{font-size:11px;padding:10px 6px}
 }
+
+/* ================= v49 — chat opaco (sem vazar fundo) + feed estilo insta ================= */
+/* Causa do bug: a pagina entrava com opacity 0->1 e a animacao reiniciava a
+   cada render (troca de canal, reacao, digitando), deixando o app aparecer
+   atras. Agora a superficie e opaca desde o 1o frame; so o conteudo interno
+   anima, e so na entrada (classe .comu-chat-entrando, consumida no render). */
+html:has(body.comu-chat-aberto),body.comu-chat-aberto{background:var(--bg)}
+body.comu-chat-aberto .nav,body.comu-chat-aberto .aba-instalar{visibility:hidden}
+.comu-chat-pagina{
+  animation:none;opacity:1;transform:none;isolation:isolate;
+  background:var(--bg);
+  box-shadow:0 0 0 100vmax var(--bg);
+}
+.comu-chat-pagina .comu-chat-topo{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+.comu-chat-pagina .comu-chat-rodape{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+.comu-chat-entrando .comu-chat-topo,
+.comu-chat-entrando .comu-canais,
+.comu-chat-entrando .comu-presenca,
+.comu-chat-entrando .comu-chat-corpo,
+.comu-chat-entrando .comu-chat-rodape{animation:comu-chat-conteudo .3s ease both}
+@keyframes comu-chat-conteudo{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ---- feed: cards limpos estilo insta (identidade do app) ---- */
+.comu-lista{gap:28px}
+.comu-post{padding:0;border-radius:28px;overflow:hidden;animation:none}
+.comu-post-topo{align-items:center;gap:13px;padding:18px 20px 14px}
+.comu-post-nome-btn{font-size:15.5px;font-weight:800;padding:2px 0;min-height:0;line-height:1.3}
+.comu-post-meta{margin-top:1px;font-size:13px;color:var(--muted);line-height:1.4}
+.comu-post-midia{margin:0 12px;padding:26px 24px;border-radius:22px;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--comu-elevado-2))}
+.comu-midia-folga{background:linear-gradient(150deg,color-mix(in srgb,var(--teal) 12%,var(--surface)),var(--comu-elevado-2))}
+.comu-midia-carona{background:linear-gradient(150deg,color-mix(in srgb,var(--comu-areia) 16%,var(--surface)),var(--comu-elevado-2))}
+.comu-midia-enquete{background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 13%,var(--surface)),var(--comu-elevado-2))}
+.comu-post-midia .comu-post-texto{margin:0;font-family:Fraunces,Georgia,serif;
+  font-size:21px;line-height:1.45;letter-spacing:-.01em}
+.comu-post-midia .comu-enquete{margin-top:20px}
+.comu-post-midia .comu-estruturado{margin-top:20px;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.comu-estruturado-meu{margin-top:16px;text-align:center;font-size:13.5px;font-weight:700;color:var(--muted)}
+.comu-post-acoes{display:flex;align-items:center;gap:4px;margin:0;padding:10px 14px 2px;border-top:0}
+.comu-acao-icone{display:inline-flex;align-items:center;justify-content:center;
+  width:46px;height:46px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:transparent;color:var(--ink);transition:transform .15s ease,background .15s ease}
+.comu-acao-icone:hover{background:var(--comu-elevado-2)}
+.comu-acao-icone:active{transform:scale(.88)}
+.comu-acao-ativa{color:#d93a2b}
+.comu-acao-salvar{margin-left:auto}
+.comu-acao-salva{color:var(--accent)}
+.comu-post-curtidas{padding:2px 22px 0;font-size:14px;font-weight:800}
+.comu-preview-comentarios{padding:8px 22px 20px;display:grid;gap:5px}
+.comu-ver-comentarios{justify-self:start;padding:4px 0;border:0;background:none;cursor:pointer;
+  color:var(--muted);font-size:14px;font-weight:600;text-align:left}
+.comu-preview-linha{font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+.comu-post .comu-comentarios{margin:6px 20px 20px;padding-top:16px}
+.comu-post:not(:has(.comu-comentarios)):not(:has(.comu-preview-comentarios)){padding-bottom:14px}
+.comu-post:has(.comu-post-curtidas):not(:has(.comu-comentarios)):not(:has(.comu-preview-comentarios)){padding-bottom:18px}
+
+/* composer minimalista */
+.comu-composer-pill{display:flex;align-items:center;gap:13px;width:100%;
+  padding:14px 14px 14px 16px;border-radius:999px;cursor:pointer;text-align:left;
+  border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-size:15.5px;font-weight:600;box-shadow:var(--comu-sombra-suave);
+  transition:border-color .18s ease,transform .18s ease}
+.comu-composer-pill:hover{border-color:var(--ink)}
+.comu-composer-pill:active{transform:scale(.99)}
+.comu-composer-pill span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comu-composer-pill-mais{flex:none;width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;background:var(--accent);color:#fff8f1;
+  font-size:20px;font-weight:800;line-height:1}
+:root[data-tema="escuro"] .comu-composer-pill-mais{color:#2a1503}
+
+/* filtro elegante, sem fileira de botoes pesados */
+.comu-filtros{margin:22px 0 20px;gap:8px}
+.comu-filtros .comu-chip{padding:10px 20px;min-height:42px;border-color:transparent;
+  background:transparent;color:var(--muted);font-size:14.5px}
+.comu-filtros .comu-chip:hover{color:var(--ink)}
+.comu-filtros .comu-chip-ativo{background:var(--ink);color:var(--bg)}
+:root[data-tema="escuro"] .comu-filtros .comu-chip-ativo{background:var(--areia);color:#241708}
+
+@media(max-width:430px){
+  .comu-post{padding:0;border-radius:25px}
+  .comu-post-topo{padding:16px 18px 12px}
+  .comu-post-midia{margin:0 10px;padding:22px 20px;border-radius:20px}
+  .comu-post-midia .comu-post-texto{font-size:19.5px}
+  .comu-post-acoes{padding:8px 10px 0}
+  .comu-post-curtidas{padding-left:20px;padding-right:20px}
+  .comu-preview-comentarios{padding-left:20px;padding-right:20px}
+  .comu-post .comu-comentarios{margin-left:16px;margin-right:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .comu-chat-entrando .comu-chat-topo,.comu-chat-entrando .comu-canais,
+  .comu-chat-entrando .comu-presenca,.comu-chat-entrando .comu-chat-corpo,
+  .comu-chat-entrando .comu-chat-rodape{animation:none}
+}

@@ -18,7 +18,7 @@ import {
 } from './escala';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'comunidade-v48-chat-dedicado-padding';
+export const VERSAO_COMUNIDADE = 'comunidade-v49-feed-insta-chat-opaco';
 
 export interface ContextoComunidade {
   session: Session;
@@ -408,6 +408,9 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     toast: null as string | null,
     rolarChat: false,
     publicando: false,
+    compAberto: false,
+    chatEntrando: false,
+    salvos: new Set<string>(lerJSON<string[]>(`escala-facil:comunidade-salvos:${meuId}`) ?? []),
   };
 
   let canalRealtime: RealtimeChannel | null = null;
@@ -842,6 +845,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       for (let i = 0; i < 4; i++) estado.rascunhos[`opcao-${i}`] = '';
       estado.rascunhos['carona-rota'] = '';
       estado.filtro = 'tudo';
+      estado.compAberto = false;
       toast('Publicado na comunidade ✓');
     } finally {
       estado.publicando = false;
@@ -1175,11 +1179,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
           ? `<p class="comu-estruturado-nota">Aceita por <strong>${esc(dados.aceito_por_nome ?? 'um colega')}</strong>. Combinem os detalhes e lembrem: a troca combinada não altera a escala oficial.</p>`
           : '<p class="comu-estruturado-nota">Troca combinada entre colegas — não altera a escala oficial.</p>'}
         ${meuPost
-          ? '<button type="button" class="comu-btn comu-btn-suave" disabled>Seu pedido de troca</button>'
+          ? '<p class="comu-estruturado-meu">Seu pedido de troca</p>'
           : euAceitei
             ? `<button type="button" class="comu-btn comu-btn-suave" data-acao="aceitar-troca" data-id="${esc(post.id)}">Cancelar meu aceite</button>`
             : aceita
-              ? '<button type="button" class="comu-btn comu-btn-suave" disabled>Troca já aceita</button>'
+              ? '<p class="comu-estruturado-meu">Troca já aceita</p>'
               : `<button type="button" class="comu-btn comu-btn-primario" data-acao="aceitar-troca" data-id="${esc(post.id)}">Aceitar troca</button>`}
       </div>`;
     }
@@ -1198,11 +1202,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         </div>
         ${reservas.length ? `<p class="comu-estruturado-nota">Reservado: ${reservas.map((n) => esc(n)).join(', ')}</p>` : ''}
         ${meuPost
-          ? '<button type="button" class="comu-btn comu-btn-suave" disabled>Sua carona</button>'
+          ? '<p class="comu-estruturado-meu">Sua carona</p>'
           : euReservei
             ? `<button type="button" class="comu-btn comu-btn-suave" data-acao="reservar-carona" data-id="${esc(post.id)}">Cancelar minha reserva</button>`
             : restantes === 0
-              ? '<button type="button" class="comu-btn comu-btn-suave" disabled>Carona lotada</button>'
+              ? '<p class="comu-estruturado-meu">Carona lotada</p>'
               : `<button type="button" class="comu-btn comu-btn-primario" data-acao="reservar-carona" data-id="${esc(post.id)}">Quero carona</button>`}
       </div>`;
     }
@@ -1210,7 +1214,18 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   function comentariosHTML(post: Post) {
-    if (!estado.comentariosAbertos.has(post.id)) return '';
+    if (!estado.comentariosAbertos.has(post.id)) {
+      const todos = estado.comentarios.filter(
+        (c) => c.post_id === post.id && !estado.bloqueados.has(c.autor_id),
+      );
+      if (!todos.length) return '';
+      const ultimos = todos.slice(-2);
+      return `
+      <div class="comu-preview-comentarios">
+        ${todos.length > 2 ? `<button type="button" class="comu-ver-comentarios" data-acao="alternar-comentarios" data-id="${esc(post.id)}">Ver todos os ${todos.length} comentários</button>` : ''}
+        ${ultimos.map((c) => `<p class="comu-preview-linha"><strong>${esc(c.autor_nome.split(' ')[0])}</strong> ${esc(c.texto)}</p>`).join('')}
+      </div>`;
+    }
     const lista = estado.comentarios.filter(
       (c) => c.post_id === post.id && !estado.bloqueados.has(c.autor_id),
     );
@@ -1246,37 +1261,49 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const pessoa = pessoaDe(post.autor_id, post.autor_nome, post.autor_turma);
     const chave = `post:${post.id}`;
     const ehEnquete = post.dados?.tipo === 'enquete';
-    const qtdComentarios = estado.comentarios.filter(
-      (c) => c.post_id === post.id && !estado.bloqueados.has(c.autor_id),
-    ).length;
+    const reacoes = reacoesDe('post', post.id);
+    const totalReacoes = reacoes.reduce((n, r) => n + r.total, 0);
+    const meuCoracao = reacoes.find((r) => r.emoji === '❤️')?.minha ?? false;
+    const salvo = estado.salvos.has(post.id);
+    const rotulo = ehEnquete ? 'Enquete' : ROTULO_CATEGORIA[post.categoria];
+    const meta = [rotuloTurma(post.autor_turma), rotulo, tempoAtras(post.created_at)]
+      .filter(Boolean).join(' · ');
     return `
     <article class="comu-post">
       <header class="comu-post-topo">
-        ${avatarHTML(pessoa)}
+        ${avatarHTML(pessoa, 'md', true)}
         <div class="comu-post-quem">
-          <p class="comu-post-nome">
-            <button type="button" class="comu-nome-btn" data-acao="perfil" data-id="${esc(post.autor_id)}"
-              data-nome="${esc(post.autor_nome)}" data-turma="${esc(post.autor_turma ?? '')}">${esc(post.autor_nome)}</button>
-            ${seloTurmaHTML(post.autor_turma)}
-          </p>
-          <p class="comu-post-meta">${chipStatusHTML(pessoa)}<span class="comu-tempo">${esc(tempoAtras(post.created_at))}</span></p>
+          <button type="button" class="comu-nome-btn comu-post-nome-btn" data-acao="perfil" data-id="${esc(post.autor_id)}"
+            data-nome="${esc(post.autor_nome)}" data-turma="${esc(post.autor_turma ?? '')}">${esc(post.autor_nome)}</button>
+          <p class="comu-post-meta">${esc(meta)}</p>
         </div>
-        <span class="comu-tag comu-tag-${ehEnquete ? 'enquete' : post.categoria}">${ehEnquete ? 'Enquete' : esc(ROTULO_CATEGORIA[post.categoria])}</span>
         <div class="comu-menu-ancora">${botaoMenuHTML(chave)}${menuHTML(chave, 'post', post.id, post.autor_id, post.autor_nome, `Post de ${post.autor_nome}: “${post.texto.slice(0, 80)}”`)}</div>
       </header>
-      <p class="comu-post-texto">${esc(post.texto)}</p>
-      ${ehEnquete ? enqueteHTML(post) : estruturadoHTML(post)}
+      <div class="comu-post-midia comu-midia-${ehEnquete ? 'enquete' : post.categoria}">
+        <p class="comu-post-texto">${esc(post.texto)}</p>
+        ${ehEnquete ? enqueteHTML(post) : estruturadoHTML(post)}
+      </div>
       <footer class="comu-post-acoes">
-        ${reacoesDe('post', post.id).map((r) => `
-          <button type="button" class="comu-reacao${r.minha ? ' comu-reacao-minha' : ''}"
-            data-acao="reagir-post" data-id="${esc(post.id)}" data-emoji="${esc(r.emoji)}"
-            aria-pressed="${r.minha}" aria-label="Reagir com ${esc(r.emoji)}">${r.emoji}${r.total ? `<span>${r.total}</span>` : ''}</button>`).join('')}
-        <button type="button" class="comu-comentar-btn" data-acao="alternar-comentarios" data-id="${esc(post.id)}"
-          aria-expanded="${estado.comentariosAbertos.has(post.id)}">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          <span>${qtdComentarios || ''} Comentar</span>
+        <button type="button" class="comu-acao-icone${meuCoracao ? ' comu-acao-ativa' : ''}"
+          data-acao="reagir-post" data-id="${esc(post.id)}" data-emoji="❤️"
+          aria-pressed="${meuCoracao}" aria-label="${meuCoracao ? 'Remover coração' : 'Curtir com coração'}">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="${meuCoracao ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z"/></svg>
+        </button>
+        <button type="button" class="comu-acao-icone" data-acao="alternar-comentarios" data-id="${esc(post.id)}"
+          aria-expanded="${estado.comentariosAbertos.has(post.id)}" aria-label="Comentar">
+          <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        </button>
+        <button type="button" class="comu-acao-icone" data-acao="compartilhar-post" data-id="${esc(post.id)}"
+          aria-label="Compartilhar">
+          <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+        </button>
+        <button type="button" class="comu-acao-icone comu-acao-salvar${salvo ? ' comu-acao-salva' : ''}"
+          data-acao="salvar-post" data-id="${esc(post.id)}" aria-pressed="${salvo}"
+          aria-label="${salvo ? 'Remover dos salvos' : 'Salvar publicação'}">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="${salvo ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.2L5 21V4a1 1 0 0 1 1-1z"/></svg>
         </button>
       </footer>
+      ${totalReacoes ? `<p class="comu-post-curtidas">${totalReacoes} ${totalReacoes === 1 ? 'reação' : 'reações'}</p>` : ''}
       ${comentariosHTML(post)}
     </article>`;
   }
@@ -1340,6 +1367,15 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
           ? '<button type="button" class="comu-btn comu-btn-suave comu-btn-pequeno" data-acao="comp-mais-opcao">+ Adicionar opção</button>'
           : ''}
       </div>`;
+    }
+    if (!estado.compAberto) {
+      return `
+      <button type="button" class="comu-composer-pill" data-acao="abrir-composer"
+        aria-label="Criar nova publicação">
+        ${avatarHTML(euPessoa(), 'sm')}
+        <span>Compartilhe com a turma…</span>
+        <span class="comu-composer-pill-mais" aria-hidden="true">＋</span>
+      </button>`;
     }
     return `
     <section class="comu-composer" aria-label="Nova publicação">
@@ -1439,7 +1475,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     });
     const canalAtual = CANAIS.find((c) => c.id === estado.canal);
     return `
-    <section class="comu-chat-pagina" aria-label="Bate-papo da Comunidade CLT">
+    <section class="comu-chat-pagina${estado.chatEntrando ? ' comu-chat-entrando' : ''}" aria-label="Bate-papo da Comunidade CLT">
       <header class="comu-chat-topo">
         <button type="button" class="comu-voltar-btn" data-acao="fechar-chat" aria-label="Voltar para o feed">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -1765,11 +1801,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         else if (chatScrollAntes !== null) corpo.scrollTop = chatScrollAntes;
       }
       estado.rolarChat = false;
+      estado.chatEntrando = false;
     }
   }
 
   function abrirChat() {
     estado.aba = 'chat';
+    estado.chatEntrando = true;
     estado.menuAberto = null;
     estado.pickerMsg = null;
     estado.rolarChat = true;
@@ -1838,6 +1876,35 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       case 'fechar-chat':
         fecharChat();
         break;
+      case 'abrir-composer':
+        estado.compAberto = true;
+        render();
+        app.querySelector<HTMLElement>('[data-foco="composer"]')?.focus();
+        break;
+      case 'salvar-post': {
+        if (estado.salvos.has(id)) estado.salvos.delete(id);
+        else estado.salvos.add(id);
+        try {
+          localStorage.setItem(`escala-facil:comunidade-salvos:${meuId}`,
+            JSON.stringify([...estado.salvos]));
+        } catch { /* sem storage, vale na sessao */ }
+        render();
+        break;
+      }
+      case 'compartilhar-post': {
+        const post = estado.posts.find((p) => p.id === id);
+        const texto = post ? `${post.autor_nome} na Comunidade CLT: ${post.texto}` : 'Comunidade CLT';
+        if (navigator.share) {
+          void navigator.share({ title: 'Comunidade CLT', text: texto }).catch(() => { /* cancelou */ });
+        } else if (navigator.clipboard) {
+          void navigator.clipboard.writeText(texto)
+            .then(() => toast('Texto copiado pra compartilhar ✓'))
+            .catch(() => toast('Não consegui copiar agora.'));
+        } else {
+          toast('Compartilhamento não disponível neste aparelho.');
+        }
+        break;
+      }
       case 'filtro':
         estado.filtro = (botao.dataset.valor ?? 'tudo') as 'tudo' | Categoria;
         render();
@@ -2013,6 +2080,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   window.addEventListener('popstate', aoVoltarHistorico);
   if (location.hash === '#comunidade/bate-papo') {
     estado.aba = 'chat';
+    estado.chatEntrando = true;
     estado.rolarChat = true;
     historicoChat = true;
   }
