@@ -684,3 +684,60 @@ begin
 exception
   when duplicate_object then null;
 end $$;
+
+-- ---------------------------------------------------------------- v51
+-- Foto nos posts/status (Storage) + tabela de status (stories 24h).
+-- Aditivo e idempotente: rodar de novo não quebra nada.
+insert into storage.buckets (id, name, public)
+values ('comunidade', 'comunidade', true)
+on conflict (id) do nothing;
+
+drop policy if exists "comunidade fotos leitura publica" on storage.objects;
+create policy "comunidade fotos leitura publica"
+  on storage.objects for select
+  using (bucket_id = 'comunidade');
+
+drop policy if exists "comunidade fotos enviar na propria pasta" on storage.objects;
+create policy "comunidade fotos enviar na propria pasta"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'comunidade'
+    and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "comunidade fotos apagar a propria" on storage.objects;
+create policy "comunidade fotos apagar a propria"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'comunidade'
+    and (storage.foldername(name))[1] = auth.uid()::text);
+
+create table if not exists public.comunidade_status (
+  id uuid primary key default gen_random_uuid(),
+  autor_id uuid not null references auth.users (id) on delete cascade,
+  autor_nome text not null,
+  autor_turma text,
+  texto text not null default '',
+  imagem text,
+  fundo int not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.comunidade_status enable row level security;
+
+drop policy if exists "comunidade status leitura" on public.comunidade_status;
+create policy "comunidade status leitura"
+  on public.comunidade_status for select to authenticated using (true);
+
+drop policy if exists "comunidade status criar o proprio" on public.comunidade_status;
+create policy "comunidade status criar o proprio"
+  on public.comunidade_status for insert to authenticated
+  with check (autor_id = auth.uid());
+
+drop policy if exists "comunidade status apagar o proprio" on public.comunidade_status;
+create policy "comunidade status apagar o proprio"
+  on public.comunidade_status for delete to authenticated
+  using (autor_id = auth.uid());
+
+do $$
+begin
+  alter publication supabase_realtime add table public.comunidade_status;
+exception
+  when duplicate_object then null;
+end $$;

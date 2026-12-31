@@ -18,7 +18,7 @@ import {
 } from './escala';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'comunidade-v50-cartao-leve-clean';
+export const VERSAO_COMUNIDADE = 'comunidade-v51-compacto-foto-status';
 
 export interface ContextoComunidade {
   session: Session;
@@ -52,6 +52,7 @@ interface DadosPost {
   horario?: string;
   vagas?: number;
   reservas?: string[];
+  imagem?: string;
 }
 
 interface Post {
@@ -116,6 +117,17 @@ interface Pessoa {
   folgaHoje: boolean | null;
   proximaFolgaDias: number | null;
   online: boolean;
+}
+
+interface StatusItem {
+  id: string;
+  autor_id: string;
+  autor_nome: string;
+  autor_turma: string | null;
+  texto: string;
+  imagem?: string;
+  fundo: number;
+  created_at: string;
 }
 
 interface DadosDemo {
@@ -260,7 +272,7 @@ function semearDemo(): DadosDemo {
       id: 'demo-post-folga-1', autor_id: 'demo-maria', autor_nome: 'Maria Clara', autor_turma: 'C',
       categoria: 'folga',
       texto: 'Primeiro dia de folga depois da sequência longa. Café sem pressa, celular no silencioso e zero despertador. Quem mais tá de folga hoje?',
-      dados: null,
+      dados: { imagem: '/media/folga-cartoon-poster.jpg' },
       created_at: atras(160),
     },
     {
@@ -346,6 +358,20 @@ function semearDemo(): DadosDemo {
   return { posts, comentarios, mensagens, reacoes, votos, denuncias };
 }
 
+function semearStatusDemo(): StatusItem[] {
+  const agora = Date.now();
+  const atras = (min: number) => new Date(agora - min * 60_000).toISOString();
+  return [
+    { id: 'status-ana-1', autor_id: 'demo-ana', autor_nome: 'Ana Beatriz', autor_turma: 'A', texto: 'Folga hoje ☀️ café sem pressa e zero despertador', fundo: 0, created_at: atras(38) },
+    { id: 'status-ana-2', autor_id: 'demo-ana', autor_nome: 'Ana Beatriz', autor_turma: 'A', texto: 'Quem mais tá de folga? Bora marcar alguma coisa', fundo: 3, created_at: atras(36) },
+    { id: 'status-maria-1', autor_id: 'demo-maria', autor_nome: 'Maria Clara', autor_turma: 'C', texto: 'Primeiro dia de folga depois da sequência longa 🙌', imagem: '/media/folga-cartoon-poster.jpg', fundo: 1, created_at: atras(95) },
+    { id: 'status-rafael-1', autor_id: 'demo-rafael', autor_nome: 'Rafael Souza', autor_turma: 'B', texto: 'Amanhã cedinho tenho vaga de carona 🚗 chama no feed', fundo: 2, created_at: atras(150) },
+    { id: 'status-carlos-1', autor_id: 'demo-carlos', autor_nome: 'Carlos Eduardo', autor_turma: 'B', texto: 'Faltam 2 dias pra folga. Contando as horas 😅', fundo: 4, created_at: atras(210) },
+    { id: 'status-fernanda-1', autor_id: 'demo-fernanda', autor_nome: 'Fernanda Lima', autor_turma: 'ADM', texto: 'Marmita pronta na véspera = manhã em paz 🍱', fundo: 5, created_at: atras(300) },
+    { id: 'status-marcos-1', autor_id: 'demo-marcos', autor_nome: 'Marcos Vinícius', autor_turma: 'A', texto: 'Folga emendada é outro nível de felicidade', fundo: 6, created_at: atras(420) },
+  ];
+}
+
 const RESPOSTAS_DEMO = [
   'Boa! Aqui também tá tranquilo hoje.',
   'Verdade, concordo demais.',
@@ -411,6 +437,14 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     compAberto: false,
     chatEntrando: false,
     salvos: new Set<string>(lerJSON<string[]>(`escala-facil:comunidade-salvos:${meuId}`) ?? []),
+    compImagem: null as string | null,
+    compImagemBlob: null as Blob | null,
+    statusItens: [] as StatusItem[],
+    statusVistos: new Set<string>(lerJSON<string[]>(`escala-facil:comunidade-status-vistos:${meuId}`) ?? []),
+    statusViewer: null as { autorId: string; indice: number; pausado: boolean } | null,
+    statusSheet: false,
+    statusImagem: null as string | null,
+    statusImagemBlob: null as Blob | null,
   };
 
   let canalRealtime: RealtimeChannel | null = null;
@@ -420,6 +454,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   let timerRecarregar = 0;
   let ultimoBroadcastDigitando = 0;
   let historicoChat = false; // empurramos #comunidade/bate-papo no history
+  let historicoStatus = false;
+  let timerStatus = 0;
+  let statusInicio = 0;
+  let statusRestante = 5000;
 
   const depois = (ms: number, fn: () => void) => {
     const t = window.setTimeout(() => { if (estado.ativo) fn(); }, ms);
@@ -436,6 +474,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     window.removeEventListener('beforeunload', limpar);
     window.removeEventListener('popstate', aoVoltarHistorico);
     document.body.classList.remove('comu-chat-aberto');
+    document.body.classList.remove('comu-status-aberto');
+    window.clearTimeout(timerStatus);
     if (canalRealtime && supabase) {
       const canal = canalRealtime;
       canalRealtime = null;
@@ -563,6 +603,15 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     estado.reacoes = dados.reacoes ?? [];
     estado.votos = dados.votos ?? [];
     estado.denuncias = dados.denuncias ?? [];
+    // demo salvo antigo: garante um post com foto pra mostrar o formato
+    const postFolga = estado.posts.find((post) => post.id === 'demo-post-folga-1');
+    if (postFolga && !postFolga.dados?.imagem) {
+      postFolga.dados = { ...(postFolga.dados ?? {}), imagem: '/media/folga-cartoon-poster.jpg' };
+    }
+    estado.statusItens = [
+      ...(lerJSON<StatusItem[]>(`escala-facil:comunidade-meu-status:${meuId}`) ?? []),
+      ...semearStatusDemo(),
+    ];
     persistirDemo();
     estado.carregando = false;
     render();
@@ -611,6 +660,15 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         }
         persistirBloqueios();
       }
+      try {
+        const st = await supabase.from('comunidade_status').select('*')
+          .order('created_at', { ascending: false }).limit(200);
+        if (!st.error && st.data) {
+          const limite = Date.now() - 24 * 3600_000;
+          estado.statusItens = (st.data as unknown as StatusItem[])
+            .filter((i) => new Date(i.created_at).getTime() > limite);
+        }
+      } catch { /* tabela de status ainda não existe: segue sem */ }
       if (ctx.souAdmin) {
         const den = await supabase
           .from('comunidade_denuncias')
@@ -785,6 +843,195 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     render();
   }
 
+  // ----- imagem (post e status) -----
+
+  async function processarImagem(arquivo: File): Promise<{ dataUrl: string; blob: Blob } | null> {
+    if (!arquivo.type.startsWith('image/')) { toast('Escolha um arquivo de imagem.'); return null; }
+    if (arquivo.size > 12 * 1024 * 1024) { toast('Imagem muito grande (máx. 12 MB).'); return null; }
+    try {
+      const bitmap = await createImageBitmap(arquivo);
+      const max = 1280;
+      const escala = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+      canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+      const ctx2d = canvas.getContext('2d');
+      if (!ctx2d) throw new Error('sem canvas');
+      ctx2d.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      let qualidade = 0.82;
+      let dataUrl = canvas.toDataURL('image/jpeg', qualidade);
+      while (dataUrl.length > 850_000 && qualidade > 0.45) {
+        qualidade -= 0.12;
+        dataUrl = canvas.toDataURL('image/jpeg', qualidade);
+      }
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', qualidade));
+      return { dataUrl, blob: blob ?? arquivo };
+    } catch {
+      toast('Não consegui ler essa imagem. Tente outra.');
+      return null;
+    }
+  }
+
+  async function subirImagem(blob: Blob, dataUrl: string): Promise<string> {
+    // Live: Supabase Storage (bucket "comunidade"). Se o bucket ainda não
+    // existe (SQL não rodado), cai pra imagem embutida reduzida — funciona,
+    // só fica mais pesado; o SQL atualizado cria o bucket.
+    if (estado.modo === 'live' && supabase) {
+      try {
+        const caminho = `${meuId}/${novoId()}.jpg`;
+        const { error } = await supabase.storage.from('comunidade')
+          .upload(caminho, blob, { contentType: 'image/jpeg' });
+        if (!error) {
+          const { data } = supabase.storage.from('comunidade').getPublicUrl(caminho);
+          if (data?.publicUrl) return data.publicUrl;
+        }
+      } catch { /* fallback abaixo */ }
+    }
+    return dataUrl;
+  }
+
+  // ----- status (stories) -----
+
+  function autoresStatus(): Array<{ pessoa: Pessoa; itens: StatusItem[]; visto: boolean }> {
+    const porAutor = new Map<string, StatusItem[]>();
+    for (const item of estado.statusItens) {
+      if (estado.bloqueados.has(item.autor_id)) continue;
+      const lista = porAutor.get(item.autor_id) ?? [];
+      lista.push(item);
+      porAutor.set(item.autor_id, lista);
+    }
+    return [...porAutor.entries()].map(([autorId, itens]) => {
+      const ordenados = [...itens].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      return {
+        pessoa: pessoaDe(autorId, ordenados[0].autor_nome, ordenados[0].autor_turma),
+        itens: ordenados,
+        visto: ordenados.every((i) => estado.statusVistos.has(i.id)),
+      };
+    }).sort((a, b) => Number(a.visto) - Number(b.visto));
+  }
+
+  function temStatus(autorId: string): boolean {
+    return estado.statusItens.some((i) => i.autor_id === autorId);
+  }
+
+  function marcarStatusVisto(item: StatusItem) {
+    estado.statusVistos.add(item.id);
+    salvarJSON(`escala-facil:comunidade-status-vistos:${meuId}`, [...estado.statusVistos]);
+  }
+
+  function agendarAvancoStatus() {
+    window.clearTimeout(timerStatus);
+    statusInicio = Date.now();
+    timerStatus = window.setTimeout(() => avancarStatus(1), statusRestante);
+  }
+
+  function abrirStatus(autorId: string) {
+    const autor = autoresStatus().find((a) => a.pessoa.id === autorId);
+    if (!autor) return;
+    const primeiroNaoVisto = autor.itens.findIndex((i) => !estado.statusVistos.has(i.id));
+    estado.statusViewer = { autorId, indice: primeiroNaoVisto >= 0 ? primeiroNaoVisto : 0, pausado: false };
+    estado.menuAberto = null;
+    estado.perfilAberto = null;
+    marcarStatusVisto(autor.itens[estado.statusViewer.indice]);
+    statusRestante = 5000;
+    if (location.hash !== '#comunidade/status') {
+      history.pushState(null, '', '#comunidade/status');
+      historicoStatus = true;
+    }
+    render();
+    agendarAvancoStatus();
+  }
+
+  function fecharStatus(voltarHistorico = true) {
+    window.clearTimeout(timerStatus);
+    estado.statusViewer = null;
+    if (voltarHistorico && historicoStatus) {
+      historicoStatus = false;
+      history.back();
+    } else if (location.hash === '#comunidade/status') {
+      history.replaceState(null, '', estado.aba === 'chat' ? '#comunidade/bate-papo' : '#comunidade');
+    }
+    render();
+  }
+
+  function avancarStatus(direcao: 1 | -1) {
+    const viewer = estado.statusViewer;
+    if (!viewer) return;
+    const autores = autoresStatus();
+    const pos = autores.findIndex((a) => a.pessoa.id === viewer.autorId);
+    if (pos < 0) { fecharStatus(); return; }
+    const autor = autores[pos];
+    const novoIndice = viewer.indice + direcao;
+    if (novoIndice >= 0 && novoIndice < autor.itens.length) {
+      viewer.indice = novoIndice;
+      viewer.pausado = false;
+      marcarStatusVisto(autor.itens[novoIndice]);
+    } else {
+      const proximo = autores[pos + direcao];
+      if (!proximo) { fecharStatus(); return; }
+      viewer.autorId = proximo.pessoa.id;
+      viewer.indice = direcao === 1 ? 0 : proximo.itens.length - 1;
+      viewer.pausado = false;
+      marcarStatusVisto(proximo.itens[viewer.indice]);
+    }
+    statusRestante = 5000;
+    render();
+    agendarAvancoStatus();
+  }
+
+  function pausarStatus(pausar: boolean) {
+    const viewer = estado.statusViewer;
+    if (!viewer || viewer.pausado === pausar) return;
+    viewer.pausado = pausar;
+    if (pausar) {
+      window.clearTimeout(timerStatus);
+      statusRestante = Math.max(400, statusRestante - (Date.now() - statusInicio));
+    } else {
+      agendarAvancoStatus();
+    }
+    render();
+  }
+
+  async function publicarStatus() {
+    const texto = (estado.rascunhos['status-texto'] ?? '').trim();
+    if (!texto && !estado.statusImagem) { toast('Escreva algo ou anexe uma foto pro status.'); return; }
+    let imagem: string | undefined;
+    if (estado.statusImagem && estado.statusImagemBlob) {
+      imagem = await subirImagem(estado.statusImagemBlob, estado.statusImagem);
+    }
+    const item: StatusItem = {
+      id: novoId(), autor_id: meuId, autor_nome: meuNome, autor_turma: minhaTurma,
+      texto, imagem, fundo: Math.floor(Math.random() * 8),
+      created_at: new Date().toISOString(),
+    };
+    estado.statusItens.unshift(item);
+    estado.statusSheet = false;
+    estado.statusImagem = null;
+    estado.statusImagemBlob = null;
+    estado.rascunhos['status-texto'] = '';
+    if (estado.modo === 'live' && supabase) {
+      try {
+        const { error } = await supabase.from('comunidade_status').insert({
+          autor_id: meuId, autor_nome: meuNome, autor_turma: minhaTurma,
+          texto, imagem: imagem ?? null, fundo: item.fundo,
+        });
+        if (error) throw error;
+      } catch {
+        salvarJSON(`escala-facil:comunidade-meu-status:${meuId}`,
+          estado.statusItens.filter((i) => i.autor_id === meuId));
+        toast('Status publicado neste aparelho (ative o SQL pra todo mundo ver).');
+        render();
+        return;
+      }
+    } else {
+      salvarJSON(`escala-facil:comunidade-meu-status:${meuId}`,
+        estado.statusItens.filter((i) => i.autor_id === meuId));
+    }
+    toast('Status publicado ✓ Fica visível por 24h.');
+    render();
+  }
+
   async function publicar() {
     if (estado.publicando) return;
     const texto = (estado.rascunhos['composer'] ?? '').trim();
@@ -814,8 +1061,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       if (!horario) { toast('Informe o horário de saída.'); return; }
       dados = { tipo: 'carona', rota, horario, vagas: estado.compVagas, status: 'aberta', reservas: [] };
       if (!textoFinal) textoFinal = `Tenho ${estado.compVagas} ${estado.compVagas === 1 ? 'vaga' : 'vagas'} de carona: ${rota}, saindo às ${horario}.`;
-    } else if (!texto) {
-      toast('Escreva alguma coisa antes de publicar.');
+    } else if (!texto && !estado.compImagem) {
+      toast('Escreva alguma coisa ou anexe uma foto antes de publicar.');
       return;
     }
     categoria = tipo === 'enquete' ? 'geral' : tipo;
@@ -823,6 +1070,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     estado.publicando = true;
     render();
     try {
+      if (estado.compImagem && estado.compImagemBlob) {
+        const url = await subirImagem(estado.compImagemBlob, estado.compImagem);
+        dados = { ...(dados ?? {}), imagem: url };
+      }
       if (estado.modo === 'live' && supabase) {
         const { data, error } = await supabase
           .from('comunidade_posts')
@@ -841,6 +1092,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         });
         persistirDemo();
       }
+      estado.compImagem = null;
+      estado.compImagemBlob = null;
       estado.rascunhos['composer'] = '';
       for (let i = 0; i < 4; i++) estado.rascunhos[`opcao-${i}`] = '';
       estado.rascunhos['carona-rota'] = '';
@@ -1089,10 +1342,16 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   // ----- HTML: peças -----
 
-  const avatarHTML = (pessoa: Pessoa, tamanho: 'sm' | 'md' | 'lg' = 'md', anel = false) => `
-    <button type="button" class="comu-avatar comu-avatar-${tamanho} comu-grad-${gradiente(pessoa.id)}${anel ? ' comu-avatar-anel' : ''}"
-      data-acao="perfil" data-id="${esc(pessoa.id)}" data-nome="${esc(pessoa.nome)}" data-turma="${esc(pessoa.turma ?? '')}"
-      aria-label="Ver perfil de ${esc(pessoa.nome)}">${esc(iniciais(pessoa.nome))}${pessoa.online ? '<i class="comu-online-ponto" aria-hidden="true"></i>' : ''}</button>`;
+  const avatarHTML = (pessoa: Pessoa, tamanho: 'sm' | 'md' | 'lg' = 'md', anel = false) => {
+    const comStatus = anel && temStatus(pessoa.id);
+    const visto = comStatus && autoresStatus().find((a) => a.pessoa.id === pessoa.id)?.visto;
+    const classes = `comu-avatar comu-avatar-${tamanho} comu-grad-${gradiente(pessoa.id)}`
+      + (comStatus ? ` comu-avatar-status${visto ? ' comu-avatar-status-visto' : ''}` : anel ? ' comu-avatar-anel' : '');
+    return `
+    <button type="button" class="${classes}"
+      data-acao="${comStatus ? 'abrir-status' : 'perfil'}" data-id="${esc(pessoa.id)}" data-nome="${esc(pessoa.nome)}" data-turma="${esc(pessoa.turma ?? '')}"
+      aria-label="${comStatus ? `Ver status de ${esc(pessoa.nome)}` : `Ver perfil de ${esc(pessoa.nome)}`}">${esc(iniciais(pessoa.nome))}${pessoa.online && !comStatus ? '<i class="comu-online-ponto" aria-hidden="true"></i>' : ''}</button>`;
+  };
 
   const seloTurmaHTML = (turma: string | null) => {
     const rotulo = rotuloTurma(turma);
@@ -1181,10 +1440,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         ${meuPost
           ? '<p class="comu-estruturado-meu">Seu pedido de troca</p>'
           : euAceitei
-            ? `<button type="button" class="comu-btn comu-btn-suave" data-acao="aceitar-troca" data-id="${esc(post.id)}">Cancelar meu aceite</button>`
+            ? `<button type="button" class="comu-btn comu-btn-suave comu-btn-acao-post" data-acao="aceitar-troca" data-id="${esc(post.id)}">Cancelar meu aceite</button>`
             : aceita
               ? '<p class="comu-estruturado-meu">Troca já aceita</p>'
-              : `<button type="button" class="comu-btn comu-btn-primario" data-acao="aceitar-troca" data-id="${esc(post.id)}">Aceitar troca</button>`}
+              : `<button type="button" class="comu-btn comu-btn-primario comu-btn-acao-post" data-acao="aceitar-troca" data-id="${esc(post.id)}">Aceitar troca</button>`}
       </div>`;
     }
     if (dados.tipo === 'carona') {
@@ -1204,10 +1463,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         ${meuPost
           ? '<p class="comu-estruturado-meu">Sua carona</p>'
           : euReservei
-            ? `<button type="button" class="comu-btn comu-btn-suave" data-acao="reservar-carona" data-id="${esc(post.id)}">Cancelar minha reserva</button>`
+            ? `<button type="button" class="comu-btn comu-btn-suave comu-btn-acao-post" data-acao="reservar-carona" data-id="${esc(post.id)}">Cancelar minha reserva</button>`
             : restantes === 0
               ? '<p class="comu-estruturado-meu">Carona lotada</p>'
-              : `<button type="button" class="comu-btn comu-btn-primario" data-acao="reservar-carona" data-id="${esc(post.id)}">Quero carona</button>`}
+              : `<button type="button" class="comu-btn comu-btn-primario comu-btn-acao-post" data-acao="reservar-carona" data-id="${esc(post.id)}">Quero carona</button>`}
       </div>`;
     }
     return '';
@@ -1279,10 +1538,12 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         </div>
         <div class="comu-menu-ancora">${botaoMenuHTML(chave)}${menuHTML(chave, 'post', post.id, post.autor_id, post.autor_nome, `Post de ${post.autor_nome}: “${post.texto.slice(0, 80)}”`)}</div>
       </header>
-      <div class="comu-post-midia comu-midia-${ehEnquete ? 'enquete' : post.categoria}">
-        <p class="comu-post-texto">${esc(post.texto)}</p>
-        ${ehEnquete ? enqueteHTML(post) : estruturadoHTML(post)}
-      </div>
+      ${post.dados?.imagem
+        ? `<div class="comu-post-foto"><img src="${esc(post.dados.imagem)}" alt="Foto publicada por ${esc(post.autor_nome)}" loading="lazy" /></div>`
+        : `<div class="comu-post-midia comu-midia-${ehEnquete ? 'enquete' : post.categoria}">
+            ${post.texto ? `<p class="comu-post-texto">${esc(post.texto)}</p>` : ''}
+            ${ehEnquete ? enqueteHTML(post) : estruturadoHTML(post)}
+          </div>`}
       <footer class="comu-post-acoes">
         <button type="button" class="comu-acao-icone${meuCoracao ? ' comu-acao-ativa' : ''}"
           data-acao="reagir-post" data-id="${esc(post.id)}" data-emoji="❤️"
@@ -1304,6 +1565,9 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         </button>
       </footer>
       ${totalReacoes ? `<p class="comu-post-curtidas">${totalReacoes} ${totalReacoes === 1 ? 'reação' : 'reações'}</p>` : ''}
+      ${post.dados?.imagem && post.texto
+        ? `<p class="comu-post-legenda"><strong>${esc(post.autor_nome.split(' ')[0])}</strong> ${esc(post.texto)}</p>` : ''}
+      ${post.dados?.imagem && !ehEnquete ? `<div class="comu-post-extra">${estruturadoHTML(post)}</div>` : ''}
       <p class="comu-post-tempo">${esc(tempoAtras(post.created_at))}</p>
       ${comentariosHTML(post)}
     </article>`;
@@ -1389,7 +1653,18 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         ${chips.map((c) => `<button type="button" class="comu-chip${tipo === c.id ? ' comu-chip-ativo' : ''}" data-acao="comp-categoria" data-valor="${c.id}" aria-pressed="${tipo === c.id}">${c.rotulo}</button>`).join('')}
       </div>
       ${extras}
+      ${estado.compImagem ? `
+      <div class="comu-comp-foto">
+        <img src="${esc(estado.compImagem)}" alt="Foto anexada à publicação" />
+        <button type="button" class="comu-comp-foto-remover" data-acao="remover-foto-post"
+          aria-label="Remover foto anexada">✕</button>
+      </div>` : ''}
       <div class="comu-composer-rodape">
+        <label class="comu-btn-foto">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m21 15-4.5-4.5L6 21"/></svg>
+          <span>${estado.compImagem ? 'Trocar foto' : 'Foto'}</span>
+          <input type="file" accept="image/*" data-arquivo="post" hidden />
+        </label>
         <span class="comu-composer-dica">${tipo === 'troca' ? 'A troca combinada não altera a escala oficial.' : 'Seja gentil: do outro lado tem um colega de turno.'}</span>
         <button type="button" class="comu-btn comu-btn-primario" data-acao="publicar" ${estado.publicando ? 'disabled' : ''}>
           ${estado.publicando ? 'Publicando…' : 'Publicar'}</button>
@@ -1695,17 +1970,110 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       ${estado.modo === 'demo'
         ? '<p class="comu-demo-banner">Demonstração · dados fictícios — aguardando ativação</p>' : ''}
     </header>
-    <section class="comu-stories" aria-label="Quem está de folga hoje">
-      <h3 class="comu-secao-titulo">Quem tá de folga hoje</h3>
-      ${folga.length ? `<div class="comu-stories-trilho">
-        ${folga.map((p) => `
+    <section class="comu-stories" aria-label="Status dos colegas">
+      <div class="comu-stories-trilho">
+        <div class="comu-story">
+          <span class="comu-story-meu">
+            ${temStatus(meuId)
+              ? avatarHTML(euPessoa(), 'lg', true)
+              : `<button type="button" class="comu-avatar comu-avatar-lg comu-grad-${gradiente(meuId)}"
+                  data-acao="novo-status" aria-label="Adicionar seu status">${esc(iniciais(meuNome))}</button>`}
+            <button type="button" class="comu-story-mais" data-acao="novo-status"
+              aria-label="Adicionar ao seu status">+</button>
+          </span>
+          <span>Seu status</span>
+          <small>${minhaFolgaHoje ? 'De folga hoje' : esc(rotuloTurma(minhaTurma) ?? '')}</small>
+        </div>
+        ${autoresStatus().filter((a) => a.pessoa.id !== meuId).map((a) => `
+          <div class="comu-story">
+            ${avatarHTML(a.pessoa, 'lg', true)}
+            <span>${esc(a.pessoa.nome.split(' ')[0])}</span>
+            <small>${a.pessoa.folgaHoje ? 'De folga hoje' : esc(rotuloTurma(a.pessoa.turma) ?? '')}</small>
+          </div>`).join('')}
+        ${folga.filter((p) => p.id !== meuId && !temStatus(p.id)).map((p) => `
           <div class="comu-story">
             ${avatarHTML(p, 'lg', true)}
-            <span>${esc(p.id === meuId ? 'Você' : p.nome.split(' ')[0])}</span>
-            <small>${esc(rotuloTurma(p.turma) ?? '')}</small>
+            <span>${esc(p.nome.split(' ')[0])}</span>
+            <small>De folga hoje</small>
           </div>`).join('')}
-      </div>` : '<p class="comu-vazio-inline">Ninguém com status público de folga hoje — ou todo mundo trabalhando. Força aí!</p>'}
+      </div>
     </section>`;
+  }
+
+  function statusViewerHTML() {
+    const viewer = estado.statusViewer;
+    if (!viewer) return '';
+    const autor = autoresStatus().find((a) => a.pessoa.id === viewer.autorId);
+    if (!autor) return '';
+    const item = autor.itens[viewer.indice];
+    if (!item) return '';
+    return `
+    <div class="comu-status-viewer" role="dialog" aria-modal="true"
+      aria-label="Status de ${esc(autor.pessoa.nome)}">
+      <div class="comu-status-fundo comu-status-fundo-${item.fundo % 8}" aria-hidden="true">
+        ${item.imagem ? `<img src="${esc(item.imagem)}" alt="" />` : ''}
+      </div>
+      <div class="comu-status-topo">
+        <div class="comu-status-barras" aria-hidden="true">
+          ${autor.itens.map((_, i) => `
+            <span class="comu-status-barra"><i class="${i < viewer.indice ? 'comu-status-cheia'
+              : i === viewer.indice ? `comu-status-rodando${viewer.pausado ? ' comu-status-pausada' : ''}` : ''}"
+              ${i === viewer.indice ? `style="animation-duration:${statusRestante}ms"` : ''}></i></span>`).join('')}
+        </div>
+        <div class="comu-status-quem">
+          <span class="comu-avatar comu-avatar-sm comu-grad-${gradiente(autor.pessoa.id)}" aria-hidden="true">${esc(iniciais(autor.pessoa.nome))}</span>
+          <strong>${esc(autor.pessoa.id === meuId ? 'Você' : autor.pessoa.nome)}</strong>
+          <span>${esc(tempoAtras(item.created_at))}${autor.pessoa.turma ? ` · ${esc(rotuloTurma(autor.pessoa.turma) ?? '')}` : ''}</span>
+          <button type="button" class="comu-status-fechar" data-acao="fechar-status"
+            aria-label="Fechar status">✕</button>
+        </div>
+      </div>
+      ${item.texto ? `<p class="comu-status-texto${item.imagem ? ' comu-status-texto-foto' : ''}">${esc(item.texto)}</p>` : ''}
+      <button type="button" class="comu-status-zona comu-status-zona-esq" data-acao="status-anterior"
+        aria-label="Status anterior"></button>
+      <button type="button" class="comu-status-zona comu-status-zona-dir" data-acao="status-proximo"
+        aria-label="Próximo status"></button>
+      <div class="comu-status-rodape">
+        ${autor.pessoa.id === meuId
+          ? `<button type="button" class="comu-status-add" data-acao="novo-status">+ Adicionar ao status</button>`
+          : `<input type="text" class="comu-status-resposta" placeholder="Responder a ${esc(autor.pessoa.nome.split(' ')[0])}…"
+              data-rascunho="status-resposta" data-foco="status-resposta" data-enter="responder-status"
+              value="${esc(estado.rascunhos['status-resposta'] ?? '')}" maxlength="300"
+              aria-label="Responder ao status" />
+            <button type="button" class="comu-status-coracao" data-acao="curtir-status"
+              aria-label="Curtir status">❤️</button>`}
+      </div>
+    </div>`;
+  }
+
+  function statusSheetHTML() {
+    if (!estado.statusSheet) return '';
+    return `
+    <div class="comu-overlay" data-acao="fechar-overlay-status">
+      <section class="comu-sheet comu-status-sheet" role="dialog" aria-modal="true" aria-label="Novo status">
+        <h3>Seu status</h3>
+        <p class="comu-sheet-sub">Visível por 24h pra quem entrar na comunidade.</p>
+        <textarea class="comu-composer-texto" rows="3" maxlength="280"
+          placeholder="Como tá seu dia? Folga, turno, carona…"
+          data-rascunho="status-texto" data-foco="status-texto"
+          aria-label="Texto do status">${esc(estado.rascunhos['status-texto'] ?? '')}</textarea>
+        ${estado.statusImagem ? `
+        <div class="comu-comp-foto">
+          <img src="${esc(estado.statusImagem)}" alt="Foto do status" />
+          <button type="button" class="comu-comp-foto-remover" data-acao="remover-foto-status"
+            aria-label="Remover foto do status">✕</button>
+        </div>` : ''}
+        <div class="comu-composer-rodape">
+          <label class="comu-btn-foto">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m21 15-4.5-4.5L6 21"/></svg>
+            <span>${estado.statusImagem ? 'Trocar foto' : 'Foto'}</span>
+            <input type="file" accept="image/*" data-arquivo="status" hidden />
+          </label>
+          <button type="button" class="comu-btn comu-btn-suave" data-acao="fechar-status-sheet">Cancelar</button>
+          <button type="button" class="comu-btn comu-btn-primario" data-acao="publicar-status">Publicar status</button>
+        </div>
+      </section>
+    </div>`;
   }
 
   function tabBarHTML() {
@@ -1780,9 +2148,12 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const chatNoFim = chatAntes
       ? chatAntes.scrollHeight - chatAntes.scrollTop - chatAntes.clientHeight < 90 : false;
     document.body.classList.toggle('comu-chat-aberto', estado.aba === 'chat' && estado.aceitou);
+    document.body.classList.toggle('comu-status-aberto', Boolean(estado.statusViewer));
     raiz.innerHTML = conteudoHTML()
       + perfilSheetHTML()
       + denunciaSheetHTML()
+      + statusSheetHTML()
+      + statusViewerHTML()
       + (estado.toast ? `<div class="comu-toast" role="status">${esc(estado.toast)}</div>` : '');
     if (foco) {
       const alvo = raiz.querySelector<HTMLElement>(`[data-foco="${CSS.escape(foco)}"]`);
@@ -1833,6 +2204,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
   function aoVoltarHistorico() {
     if (!estado.ativo) return;
+    if (estado.statusViewer && location.hash !== '#comunidade/status') {
+      historicoStatus = false;
+      fecharStatus(false);
+      return;
+    }
     if (estado.aba === 'chat' && location.hash !== '#comunidade/bate-papo') {
       historicoChat = false;
       fecharChat(false);
@@ -2017,6 +2393,48 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       case 'alternar-status':
         void alternarMostrarStatus();
         break;
+      case 'abrir-status':
+        abrirStatus(id);
+        break;
+      case 'fechar-status':
+        fecharStatus();
+        break;
+      case 'status-proximo':
+        avancarStatus(1);
+        break;
+      case 'status-anterior':
+        avancarStatus(-1);
+        break;
+      case 'curtir-status':
+        toast('Você curtiu esse status ❤️');
+        break;
+      case 'novo-status':
+        window.clearTimeout(timerStatus);
+        estado.statusViewer = null;
+        estado.statusSheet = true;
+        render();
+        app.querySelector<HTMLElement>('[data-foco="status-texto"]')?.focus();
+        break;
+      case 'fechar-status-sheet':
+        estado.statusSheet = false;
+        render();
+        break;
+      case 'fechar-overlay-status':
+        if (alvo === botao) { estado.statusSheet = false; render(); }
+        break;
+      case 'publicar-status':
+        void publicarStatus();
+        break;
+      case 'remover-foto-post':
+        estado.compImagem = null;
+        estado.compImagemBlob = null;
+        render();
+        break;
+      case 'remover-foto-status':
+        estado.statusImagem = null;
+        estado.statusImagemBlob = null;
+        render();
+        break;
       case 'enviar-msg':
         void enviarMensagem();
         break;
@@ -2047,7 +2465,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   function aoTeclar(evento: KeyboardEvent) {
     const campo = evento.target as HTMLElement;
+    if (estado.statusViewer && (evento.key === 'ArrowRight' || evento.key === 'ArrowLeft')) {
+      avancarStatus(evento.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
     if (evento.key === 'Escape') {
+      if (estado.statusViewer) { fecharStatus(); return; }
+      if (estado.statusSheet) { estado.statusSheet = false; render(); return; }
       if (estado.aba === 'chat' && !estado.perfilAberto && !estado.denunciaAlvo && !estado.menuAberto) {
         fecharChat();
         return;
@@ -2064,6 +2488,16 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const enter = campo.dataset?.enter;
     if (!enter) return;
     evento.preventDefault();
+    if (enter === 'responder-status') {
+      const texto = (estado.rascunhos['status-resposta'] ?? '').trim();
+      if (texto) {
+        estado.rascunhos['status-resposta'] = '';
+        toast(estado.modo === 'demo'
+          ? 'Resposta enviada (demonstração) ✓'
+          : 'Resposta enviada ✓');
+        render();
+      }
+    }
     if (enter === 'enviar-msg') void enviarMensagem();
     if (enter === 'comentar') void comentar(campo.dataset.id ?? '');
   }
@@ -2078,6 +2512,33 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   raiz?.addEventListener('click', aoClicar);
   raiz?.addEventListener('input', aoDigitar);
   raiz?.addEventListener('keydown', aoTeclar);
+  raiz?.addEventListener('change', (evento) => {
+    const campo = evento.target as HTMLInputElement;
+    const destino = campo.dataset?.arquivo;
+    const arquivo = campo.files?.[0];
+    if (!destino || !arquivo) return;
+    void processarImagem(arquivo).then((resultado) => {
+      if (!resultado || !estado.ativo) return;
+      if (destino === 'post') {
+        estado.compImagem = resultado.dataUrl;
+        estado.compImagemBlob = resultado.blob;
+      } else {
+        estado.statusImagem = resultado.dataUrl;
+        estado.statusImagemBlob = resultado.blob;
+      }
+      render();
+    });
+  });
+  // segurar o dedo no status pausa (igual WhatsApp/Insta)
+  raiz?.addEventListener('pointerdown', (evento) => {
+    if (!estado.statusViewer) return;
+    const alvo = evento.target as HTMLElement;
+    if (alvo.closest('.comu-status-rodape, .comu-status-fechar')) return;
+    pausarStatus(true);
+  });
+  const soltarStatus = () => { if (estado.statusViewer?.pausado) pausarStatus(false); };
+  raiz?.addEventListener('pointerup', soltarStatus);
+  raiz?.addEventListener('pointercancel', soltarStatus);
   window.addEventListener('popstate', aoVoltarHistorico);
   if (location.hash === '#comunidade/bate-papo') {
     estado.aba = 'chat';
