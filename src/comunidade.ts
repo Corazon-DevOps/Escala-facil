@@ -18,7 +18,7 @@ import {
 } from './escala';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'comunidade-v49-feed-insta-chat-opaco';
+export const VERSAO_COMUNIDADE = 'comunidade-v50-cartao-leve-clean';
 
 export interface ContextoComunidade {
   session: Session;
@@ -1266,7 +1266,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const meuCoracao = reacoes.find((r) => r.emoji === '❤️')?.minha ?? false;
     const salvo = estado.salvos.has(post.id);
     const rotulo = ehEnquete ? 'Enquete' : ROTULO_CATEGORIA[post.categoria];
-    const meta = [rotuloTurma(post.autor_turma), rotulo, tempoAtras(post.created_at)]
+    const meta = [rotuloTurma(post.autor_turma), rotulo]
       .filter(Boolean).join(' · ');
     return `
     <article class="comu-post">
@@ -1304,6 +1304,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         </button>
       </footer>
       ${totalReacoes ? `<p class="comu-post-curtidas">${totalReacoes} ${totalReacoes === 1 ? 'reação' : 'reações'}</p>` : ''}
+      <p class="comu-post-tempo">${esc(tempoAtras(post.created_at))}</p>
       ${comentariosHTML(post)}
     </article>`;
   }
