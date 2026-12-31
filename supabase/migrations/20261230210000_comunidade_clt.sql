@@ -588,11 +588,69 @@ begin
 end;
 $$;
 
+
+-- Cancelar o próprio aceite de troca / reserva de carona (post de outro
+-- colega: a RLS não deixa UPDATE direto, então também vai por RPC).
+create or replace function public.comunidade_cancelar(post_id uuid, nome text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_post     public.comunidade_posts%rowtype;
+  v_reservas jsonb;
+  v_dados    jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'acesso negado' using errcode = '42501';
+  end if;
+
+  select p.* into v_post
+  from public.comunidade_posts p
+  where p.id = post_id
+  for update;
+
+  if not found then
+    raise exception 'Post não encontrado.' using errcode = 'P0002';
+  end if;
+
+  if v_post.categoria = 'troca' then
+    if coalesce(v_post.dados ->> 'aceito_por', '') <> auth.uid()::text then
+      raise exception 'Só quem aceitou pode cancelar o aceite.';
+    end if;
+    v_dados := (v_post.dados - 'aceito_por' - 'aceito_nome' - 'aceito_em')
+      || jsonb_build_object('status', 'aberta');
+  elsif v_post.categoria = 'carona' then
+    v_reservas := case
+      when jsonb_typeof(v_post.dados -> 'reservas') = 'array'
+        then v_post.dados -> 'reservas'
+      else '[]'::jsonb
+    end;
+    select coalesce(jsonb_agg(r), '[]'::jsonb) into v_reservas
+    from jsonb_array_elements(v_reservas) r
+    where coalesce(r ->> 'user_id', '') <> auth.uid()::text;
+    v_dados := v_post.dados || jsonb_build_object(
+      'reservas', v_reservas, 'status', 'aberta');
+  else
+    raise exception 'Este post não é troca nem carona.';
+  end if;
+
+  update public.comunidade_posts
+     set dados = v_dados
+   where id = v_post.id;
+
+  return v_dados;
+end;
+$$;
+
 -- Só quem está logado pode chamar; as checagens são dentro das funções.
 revoke execute on function public.comunidade_aceitar(uuid, text)         from public, anon;
 revoke execute on function public.comunidade_reservar_carona(uuid, text) from public, anon;
+revoke execute on function public.comunidade_cancelar(uuid, text)         from public, anon;
 grant  execute on function public.comunidade_aceitar(uuid, text)         to authenticated;
 grant  execute on function public.comunidade_reservar_carona(uuid, text) to authenticated;
+grant  execute on function public.comunidade_cancelar(uuid, text)         to authenticated;
 
 -- ---------------------------------------------------------------- realtime
 -- Feed e chat ao vivo: posts, comentários, reações e mensagens entram na

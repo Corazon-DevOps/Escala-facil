@@ -563,6 +563,21 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     agendarDigitandoDemo();
   }
 
+
+  /** RPCs gravam status 'aceito', aceito_nome/aceito_por e reservas como
+   *  objetos {user_id,nome}; a UI usa 'aceita', aceito_por_* e nomes. */
+  function normalizarDados(d: DadosPost | null | undefined): DadosPost {
+    const dados = { ...(d ?? {}) } as DadosPost & Record<string, unknown>;
+    if (dados.status === 'aceito') dados.status = 'aceita';
+    if (!dados.aceito_por_nome && typeof dados.aceito_nome === 'string') dados.aceito_por_nome = dados.aceito_nome;
+    if (!dados.aceito_por_id && typeof dados.aceito_por === 'string') dados.aceito_por_id = dados.aceito_por;
+    if (Array.isArray(dados.reservas)) {
+      dados.reservas = (dados.reservas as unknown[]).map((r) =>
+        typeof r === 'string' ? r : String((r as { nome?: string })?.nome ?? 'Colega'));
+    }
+    return dados;
+  }
+
   async function carregarLive() {
     if (!supabase) return;
     try {
@@ -575,7 +590,9 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
         supabase.from('comunidade_bloqueios').select('bloqueado_id').eq('autor_id', meuId),
       ]);
       if (!estado.ativo) return;
-      if (!posts.error && posts.data) estado.posts = posts.data as unknown as Post[];
+      if (!posts.error && posts.data) {
+        estado.posts = (posts.data as unknown as Post[]).map((post) => ({ ...post, dados: normalizarDados(post.dados) }));
+      }
       if (!comentarios.error && comentarios.data) estado.comentarios = comentarios.data as unknown as Comentario[];
       if (!mensagens.error && mensagens.data) {
         estado.mensagens = (mensagens.data as unknown as Mensagem[]).slice().reverse();
@@ -897,8 +914,22 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     if (estado.modo === 'demo') { persistirDemo(); toast(sucesso); return; }
     if (!supabase) return;
     try {
-      const { error } = await supabase.from('comunidade_posts').update({ dados }).eq('id', post.id);
-      if (error) throw error;
+      if (post.autor_id === meuId) {
+        const { error } = await supabase.from('comunidade_posts').update({ dados }).eq('id', post.id);
+        if (error) throw error;
+      } else {
+        // Post de outro colega: RLS não deixa UPDATE direto; vai pela RPC
+        // security definer (aceitar/reservar/cancelar com trava no banco).
+        const cancelando = dados.status === 'aberta'
+          && (anterior?.status === 'aceita' || anterior?.status === 'lotada'
+            || (anterior?.reservas?.length ?? 0) > (dados.reservas?.length ?? 0));
+        const rpc = cancelando ? 'comunidade_cancelar'
+          : dados.tipo === 'carona' ? 'comunidade_reservar_carona' : 'comunidade_aceitar';
+        const { data, error } = await supabase.rpc(rpc, { post_id: post.id, nome: meuNome });
+        if (error) throw error;
+        if (data) post.dados = normalizarDados(data as DadosPost);
+        render();
+      }
       toast(sucesso);
     } catch {
       post.dados = anterior;
