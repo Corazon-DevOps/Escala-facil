@@ -4,7 +4,7 @@
    do próprio site (página, JS/CSS, ícones). Vídeo e imagens grandes
    (media/, og.png) nunca entram no cache (v46: antes cacheava tudo,
    sem limite). Chamadas ao Supabase (outra origem) nunca são cacheadas. */
-const CACHE = 'escala-facil-v51';
+const CACHE = 'escala-facil-v52';
 const LIMITE_BYTES = 1_500_000;
 
 function podeCachear(url, response) {

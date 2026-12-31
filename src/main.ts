@@ -713,7 +713,7 @@ async function abrirAdmin(session: Session) {
 }
 
 
-// Comunidade CLT (v47, silenciosa): rede social dos colegas em
+// Chat CLT (v52, silencioso): somente chat dos colegas em
 // construção. Só o admin enxerga a entrada e só ele entra por
 // enquanto — para os demais usuários nada muda. O módulo entra por
 // import dinâmico: quem não abre não baixa nada.

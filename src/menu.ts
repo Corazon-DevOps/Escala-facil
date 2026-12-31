@@ -41,7 +41,7 @@ export interface ContextoMenu {
     banco: () => void;
     exportarFolgas: () => void;
     painelAdmin: () => void;
-    /** Comunidade CLT (silenciosa: só admin enxerga por enquanto) */
+    /** Chat CLT (silencioso: só admin enxerga por enquanto) */
     comunidade?: () => void;
     sair: () => void;
     /** saldo mudou pelo formulário: a tela aberta pode se redesenhar */
@@ -229,7 +229,7 @@ function sidebarHTML(): string {
       ${ctx.souAdmin ? `
         <p class="sidebar-secao">Gestão</p>
         ${itemHTML('admin', ICONES.painel, 'Painel do administrador', 'Turmas, mapa de cobertura e saldos')}
-        ${itemHTML('comunidade', ICONES.comunidade, 'Comunidade CLT', 'Rede social dos colegas · só você vê por enquanto')}` : ''}
+        ${itemHTML('comunidade', ICONES.comunidade, 'Chat CLT', 'Chat dos colegas · só você vê por enquanto')}` : ''}
     </nav>
 
     <footer class="sidebar-rodape">
