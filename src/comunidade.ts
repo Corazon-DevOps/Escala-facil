@@ -8,7 +8,7 @@ import './comunidade.css';
 import type { Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v54';
+export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v55';
 
 export interface ContextoComunidade {
   session: Session;
@@ -94,11 +94,63 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   if (!ctx.souAdmin) return;
   const meuId = ctx.session.user.id;
   const CHAVE = 'chat-clt-v54-preview:' + meuId;
-  let root: Element | null = null;
+  let root: HTMLElement | null = null;
   let encerrado = false;
   const urlsAudio = new Set<string>();
   const limparAudio = () => { urlsAudio.forEach(url => URL.revokeObjectURL(url)); urlsAudio.clear(); };
   const ativo = () => !encerrado && (!root || app.firstElementChild === root);
+  // Android/PWA: o teclado reduz a área VISÍVEL, não necessariamente 100dvh.
+  // A camada segue essa área e mantém a rolagem confinada ao histórico.
+  const visual = window.visualViewport;
+  let observador: MutationObserver | null = null;
+  let viewportFrame = 0;
+  function sincronizarViewport() {
+    if (!ativo() || !root) return;
+    const msgs = root.querySelector<HTMLElement>('#c52-msgs');
+    const noFim = !!msgs && msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 56;
+    const altura = Math.round(visual?.height ?? window.innerHeight);
+    const topo = Math.round(visual?.offsetTop ?? 0);
+    root.style.setProperty('--c52-vh', altura + 'px');
+    root.style.setProperty('--c52-vtop', topo + 'px');
+    root.scrollTop = 0;
+    root.classList.toggle('c52-teclado', !!visual && window.innerHeight - visual.height > 100);
+    const campo = root.querySelector<HTMLTextAreaElement>('#c52-texto');
+    if (campo) ajustarCampo(campo);
+    if (noFim && msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+  function agendarViewport() {
+    if (viewportFrame) window.cancelAnimationFrame(viewportFrame);
+    viewportFrame = window.requestAnimationFrame(() => { viewportFrame = 0; sincronizarViewport(); });
+  }
+  function pararViewport() {
+    if (viewportFrame) window.cancelAnimationFrame(viewportFrame);
+    viewportFrame = 0;
+    visual?.removeEventListener('resize', agendarViewport);
+    visual?.removeEventListener('scroll', agendarViewport);
+    window.removeEventListener('resize', agendarViewport);
+    observador?.disconnect();
+    limparAudio();
+    // Não destravar uma instância nova que já tenha assumido a tela.
+    if (!document.querySelector('.c52') || app.firstElementChild === root)
+      document.documentElement.classList.remove('c52-scroll-lock');
+  }
+  function iniciarViewport() {
+    document.documentElement.classList.add('c52-scroll-lock');
+    visual?.addEventListener('resize', agendarViewport);
+    visual?.addEventListener('scroll', agendarViewport);
+    window.addEventListener('resize', agendarViewport);
+    observador = new MutationObserver(() => { if (!ativo()) pararViewport(); });
+    observador.observe(app, { childList: true });
+    sincronizarViewport();
+  }
+  function ajustarCampo(campo: HTMLTextAreaElement) {
+    const limite = Math.min(120, Math.max(44, Math.floor((visual?.height ?? window.innerHeight) * .24)));
+    campo.style.height = 'auto';
+    const borda = campo.offsetHeight - campo.clientHeight;
+    const necessario = Math.max(44, campo.scrollHeight + borda);
+    campo.style.height = Math.min(necessario, limite) + 'px';
+    campo.style.overflowY = necessario > limite ? 'auto' : 'hidden';
+  }
   const depois = (fn: () => void, ms: number) => window.setTimeout(() => { if (ativo()) fn(); }, ms);
   let estado: EstadoDemo;
   try {
@@ -214,9 +266,9 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   function vistaChatHTML(): string {
     const p=pessoaDM(); const c=canalAtual();
-    const subtitulo=p?`${p.presenca==='online'?'Online':'Ausente'} · ${esc(p.empresa)} · ${esc(p.cidade)}/${esc(p.uf)}`:esc(c?.topico??'');
+    const subtitulo=p?`${p.presenca==='online'?'Online':'Ausente'} · ${esc(p.empresa)}`:esc(c?.topico??'');
     const avatarTopo=p?avatarHTML(p.nome,p.foto,p.presenca):`<span class="c52-avatar grupo" style="--h:${matiz(c?.nome??'geral')}">#</span>`;
-    const emojis=['😀','😂','❤️','👍','🙏','🔥','👏','😴','☕','🎉','💪','✅'];
+    const emojis=['😀','😂','😍','😊','🥰','😎','❤️','👍','🙏','🔥','👏','🙌','😴','☕','🎉','💪','✅','🤝','🤔','😅','😢','😮','💜','🚀'];
     return `<section class="c52-chat">
       <header class="c52-chat-topo">
         <button type="button" class="c52-icone-btn so-mobile" data-acao="abrir-drawer" aria-label="Conversas">${icons.back}</button>
@@ -227,11 +279,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       <div class="c52-msgs" id="c52-msgs">${mensagensHTML()}</div>
       <div class="c52-digitando" aria-live="polite">${digitando?esc(digitando):''}</div>
       ${(anexoFoto||anexoAudio)?`<div class="c52-anexo">${anexoFoto?`<img src="${esc(anexoFoto)}" alt="Foto anexada">`:'<span>Áudio anexado</span>'}<button type="button" data-acao="remover-anexo">Remover</button></div>`:''}
-      ${emojiAberto?`<div class="c52-emojis" role="group" aria-label="Emojis">${emojis.map(e=>`<button type="button" data-emoji="${e}" aria-label="Inserir ${e}">${e}</button>`).join('')}</div>`:''}
+      <div class="c52-emojis" id="c52-emoji-panel" role="group" aria-label="Emojis" ${emojiAberto?'':'hidden'}>${emojis.map(e=>`<button type="button" data-emoji="${e}" aria-label="Inserir ${e}">${e}</button>`).join('')}</div>
       <form class="c52-composer" id="c52-form">
         <label class="c52-mais" title="Enviar foto" aria-label="Enviar foto">${icons.plus}<input type="file" accept="image/*" id="c52-foto" hidden></label>
-        <button type="button" class="c52-icone-btn" data-acao="emoji" aria-label="Emojis">${icons.smile}</button>
-        <textarea class="c52-campo" id="c52-texto" rows="1" placeholder="Mensagem…" autocomplete="off" maxlength="2000" aria-label="Mensagem"></textarea>
+        <button type="button" class="c52-icone-btn" data-acao="emoji" aria-label="Emojis" aria-controls="c52-emoji-panel" aria-expanded="${emojiAberto}">${icons.smile}</button>
+        <textarea class="c52-campo" id="c52-texto" rows="1" placeholder="Mensagem…" autocomplete="off" enterkeyhint="send" maxlength="2000" aria-label="Mensagem"></textarea>
         <label class="c52-icone-btn anexo-audio" title="Anexar áudio" aria-label="Anexar arquivo de áudio">${icons.audio}<input type="file" accept="audio/*" id="c52-audio-file" hidden></label>
         <button type="submit" class="c52-enviar" ${enviando?'disabled':''} aria-label="Enviar mensagem">${enviando?'…':icons.send}</button>
       </form>
@@ -295,10 +347,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   function render(manterScroll = false) {
     const msgsEl = app.querySelector<HTMLElement>('#c52-msgs');
     const scrollAntigo = msgsEl ? msgsEl.scrollTop : 0;
+    const noFim = !msgsEl || msgsEl.scrollHeight - msgsEl.clientHeight - scrollAntigo < 56;
     if (!ativo()) return;
     limparAudio();
     const textoAntigo = rascunhos.get(conversaId) ?? '';
-    const focoTexto = document.activeElement?.id === 'c52-texto';
+    const campoAntigo=app.querySelector<HTMLTextAreaElement>('#c52-texto');
+    const focoTexto = document.activeElement === campoAntigo && !!campoAntigo;
+    const selecao = campoAntigo ? [campoAntigo.selectionStart, campoAntigo.selectionEnd] : null;
     const corpo = vista === 'chat' ? (conversaAberta ? vistaChatHTML() : '<section class="c52-empty-chat"><div>✳</div><h2>Suas conversas</h2><p>Escolha um colega ou grupo para começar.</p></section>') : vista === 'pessoas' ? vistaPessoasHTML() : vista === 'perfil' ? vistaPerfilHTML() : vistaModeracaoHTML();
     app.innerHTML = `<div class="c52 ${vista==='chat'?(conversaAberta?'c52-conversation-open':'c52-list-open'):'c52-page-open'}" data-versao="${VERSAO_COMUNIDADE}">
       <header class="c52-topo">
@@ -316,13 +371,62 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       ${toast ? `<div class="c52-toast" role="status">${esc(toast)}</div>` : ''}
       <div id="c52-sheet"></div>
     </div>`;
-    root = app.firstElementChild;
+    root = app.firstElementChild as HTMLElement;
+    sincronizarViewport();
     const novoMsgs = app.querySelector<HTMLElement>('#c52-msgs');
-    if (novoMsgs) novoMsgs.scrollTop = manterScroll ? scrollAntigo : novoMsgs.scrollHeight;
+    
     const campo = app.querySelector<HTMLTextAreaElement>('#c52-texto');
     if (campo && textoAntigo) campo.value = textoAntigo;
-    if (campo && focoTexto) campo.focus();
     ligar();
+    if (campo && focoTexto && !emojiAberto) {
+      campo.focus({preventScroll:true});
+      if(selecao) campo.setSelectionRange(selecao[0],selecao[1]);
+    }
+    if (novoMsgs) novoMsgs.scrollTop = manterScroll && !noFim ? scrollAntigo : novoMsgs.scrollHeight;
+  }
+
+  function atualizarConversa(irAoFim = false) {
+    if (!ativo()) return;
+    const msgs = app.querySelector<HTMLElement>('#c52-msgs');
+    if (!msgs || !conversaAberta || vista !== 'chat') { render(true); return; }
+    const topo = msgs.scrollTop;
+    const noFim = msgs.scrollHeight - msgs.clientHeight - topo < 56;
+    limparAudio();
+    msgs.innerHTML = mensagensHTML();
+    ligarMensagens(msgs);
+    const indicador = app.querySelector<HTMLElement>('.c52-digitando');
+    if (indicador) indicador.textContent = digitando;
+    const enviarBtn = app.querySelector<HTMLButtonElement>('.c52-enviar');
+    if (enviarBtn) { enviarBtn.disabled = enviando; enviarBtn.innerHTML = enviando ? '…' : icons.send; }
+    // Atualiza a lista em desktop sem desmontar o composer focado.
+    const drawer = app.querySelector<HTMLElement>('.c52-drawer');
+    if (drawer && !drawer.contains(document.activeElement)) {
+      const scroll = drawer.querySelector('.c52-lista-scroll')?.scrollTop ?? 0;
+      drawer.outerHTML = drawerHTML();
+      const novo = app.querySelector<HTMLElement>('.c52-drawer');
+      if (novo) {
+        ligarNavegacao(novo);
+        ligarBuscaConversa(novo);
+        ligarAcoes(novo);
+        const lista = novo.querySelector('.c52-lista-scroll');
+        if (lista) lista.scrollTop=scroll;
+      }
+    }
+    msgs.scrollTop = irAoFim || noFim ? msgs.scrollHeight : topo;
+  }
+
+  function alternarEmoji(aberto: boolean) {
+    emojiAberto=aberto;
+    const painel=app.querySelector<HTMLElement>('#c52-emoji-panel');
+    const botao=app.querySelector<HTMLButtonElement>('[data-acao="emoji"]');
+    const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto');
+    const msgs=app.querySelector<HTMLElement>('#c52-msgs');
+    const noFim=!!msgs && msgs.scrollHeight-msgs.clientHeight-msgs.scrollTop<56;
+    if (aberto && campo && document.activeElement===campo) campo.blur();
+    if (painel) painel.hidden=!aberto;
+    botao?.setAttribute('aria-expanded',String(aberto));
+    if (noFim && msgs) msgs.scrollTop=msgs.scrollHeight;
+    agendarViewport();
   }
 
   function mostrarToast(texto: string) {
@@ -360,18 +464,22 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       audio: anexoAudio || undefined, ts: Date.now(), lida: false,
     };
     const destino = conversaId; rascunhos.delete(destino);
-    msg.enviando=true; enviando=true; estado.mensagens.push(msg); anexoFoto=''; anexoAudio=''; emojiAberto=false; salvar(); render();
-    depois(()=>{msg.enviando=false;enviando=false;salvar();render(true);},350);
+    msg.enviando=true; enviando=true; estado.mensagens.push(msg); anexoFoto=''; anexoAudio=''; salvar();
+    const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto');
+    if(campo){campo.value='';ajustarCampo(campo);}
+    app.querySelector('.c52-anexo')?.remove();
+    alternarEmoji(false); atualizarConversa(true);
+    depois(()=>{msg.enviando=false;enviando=false;salvar();atualizarConversa();},350);
     const outro = pessoaDM() ?? PESSOAS.find(p=>p.presenca==='online'&&!estado.bloqueados.includes(p.id));
     if (outro && !estado.bloqueados.includes(outro.id)) {
-      depois(() => { if(conversaId===destino && conversaAberta) { digitando=`${outro.nome} está digitando…`;render(true); } },700);
+      depois(() => { if(conversaId===destino && conversaAberta) { digitando=`${outro.nome} está digitando…`;const indicador=app.querySelector('.c52-digitando');if(indicador)indicador.textContent=digitando; } },700);
       depois(() => {
         if(conversaId===destino) digitando='';
-        if (estado.bloqueados.includes(outro.id)) {render(true);return;}
+        if (estado.bloqueados.includes(outro.id)) {atualizarConversa();return;}
         msg.lida=true;
         estado.mensagens.push({id:crypto.randomUUID(), conversa:destino, autorId:outro.id,nome:outro.nome,empresa:outro.empresa,cidade:outro.cidade,uf:outro.uf,foto:outro.foto,texto:'Recebido! (resposta da demonstração)',ts:Date.now(),lida:true});
         if(conversaId!==destino||vista!=='chat'||!conversaAberta) estado.naoLidas[destino]=(estado.naoLidas[destino]??0)+1;
-        salvar();render(conversaId!==destino);
+        salvar();atualizarConversa();
       },1800);
     }
   }
@@ -381,17 +489,22 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     estado.naoLidas[id]=0;salvar();render();
   }
 
-  function ligar() {
-    app.querySelectorAll<HTMLElement>('[data-vista]').forEach(b=>b.addEventListener('click',()=>{
+  function ligarNavegacao(escopo: ParentNode) {
+    escopo.querySelectorAll<HTMLElement>('[data-vista]').forEach(b=>b.addEventListener('click',()=>{
       vista=b.dataset.vista as typeof vista; conversaAberta=false;render();
     }));
-    app.querySelectorAll<HTMLElement>('[data-filtro]').forEach(b=>b.addEventListener('click',()=>{filtro=b.dataset.filtro as typeof filtro;render(true);}));
-    app.querySelectorAll<HTMLElement>('[data-conversa]').forEach(b=>b.addEventListener('click',()=>abrirConversa(b.dataset.conversa!)));
+    escopo.querySelectorAll<HTMLElement>('[data-filtro]').forEach(b=>b.addEventListener('click',()=>{filtro=b.dataset.filtro as typeof filtro;render(true);}));
+    escopo.querySelectorAll<HTMLElement>('[data-conversa]').forEach(b=>b.addEventListener('click',()=>abrirConversa(b.dataset.conversa!)));
+  }
+  function ligar() {
+    ligarNavegacao(app);
+    ligarBuscaConversa(app);
+    ligarMensagens(app);
     const buscaEl = app.querySelector<HTMLInputElement>('#c52-busca');
     buscaEl?.addEventListener('input', () => {
       busca = buscaEl.value; render();
       const novo = app.querySelector<HTMLInputElement>('#c52-busca');
-      novo?.focus();
+      novo?.focus({preventScroll:true});
     });
     app.querySelector('#c52-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -399,37 +512,21 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       void enviar(campo?.value ?? '');
     });
     const campoTxt=app.querySelector<HTMLTextAreaElement>('#c52-texto');
-    const ajustar=()=>{if(!campoTxt)return;campoTxt.style.height='auto';campoTxt.style.height=Math.min(campoTxt.scrollHeight,120)+'px';};
+    const ajustar=()=>{if(campoTxt)ajustarCampo(campoTxt);};
     campoTxt?.addEventListener('input',()=>{rascunhos.set(conversaId,campoTxt.value);ajustar();}); ajustar();
+    campoTxt?.addEventListener('focus',()=>{if(emojiAberto)alternarEmoji(false);agendarViewport();});
+    campoTxt?.addEventListener('blur',agendarViewport);
+    app.querySelector('.c52-enviar')?.addEventListener('mousedown',e=>{if(document.activeElement===campoTxt)e.preventDefault();});
     campoTxt?.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();void enviar(campoTxt.value);}});
-    const buscaConvEl=app.querySelector<HTMLInputElement>('#c52-busca-conv');
-    buscaConvEl?.addEventListener('input',()=>{buscaConv=buscaConvEl.value;render(true);
-      const novo=app.querySelector<HTMLInputElement>('#c52-busca-conv');novo?.focus();});
     app.querySelectorAll<HTMLElement>('[data-emoji]').forEach(b=>b.addEventListener('click',()=>{
-      const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto'); if(campo){campo.value+=b.dataset.emoji??'';campo.focus();campo.dispatchEvent(new Event('input'));}
+      const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto');
+      if(!campo)return;
+      const emoji=b.dataset.emoji??'';
+      const inicio=campo.selectionStart, fim=campo.selectionEnd;
+      if(campo.value.length-(fim-inicio)+emoji.length>campo.maxLength)return;
+      campo.setRangeText(emoji,inicio,fim,'end');
+      campo.dispatchEvent(new Event('input'));
     }));
-    app.querySelectorAll<HTMLButtonElement>('[data-audio-play]').forEach(btn=>{
-      const audio=btn.parentElement?.querySelector('audio');
-      const dados=estado.mensagens.find(m=>m.id===audio?.dataset.audioId)?.audio;
-      if(audio && dados) {
-        const partes=/^data:(audio\/[a-z0-9.+-]+);base64,(.*)$/i.exec(dados);
-        if(partes) try {
-          const bytes=Uint8Array.from(atob(partes[2]), c=>c.charCodeAt(0));
-          const url=URL.createObjectURL(new Blob([bytes],{type:partes[1]}));
-          urlsAudio.add(url);audio.src=url;
-        } catch { /* anexo inválido */ }
-      }
-      const tempo=btn.parentElement?.querySelector('.c52-audio-tempo');
-      const fmt=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
-      audio?.addEventListener('loadedmetadata',()=>{if(tempo&&isFinite(audio.duration))tempo.textContent=fmt(audio.duration);});
-      audio?.addEventListener('timeupdate',()=>{if(tempo)tempo.textContent=fmt(audio.currentTime);
-        const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const frac=audio.duration?audio.currentTime/audio.duration:0;
-        barras?.forEach((bar,i)=>bar.classList.toggle('tocada',i/barras.length<=frac));});
-      audio?.addEventListener('ended',()=>{btn.textContent='▶';}); audio?.addEventListener('pause',()=>{btn.textContent='▶';});
-      btn.addEventListener('click',()=>{if(!audio)return;
-        app.querySelectorAll('audio').forEach(a=>{if(a!==audio)a.pause();});
-        if(audio.paused){void audio.play().then(()=>{btn.textContent='⏸';}).catch(()=>mostrarToast('Não foi possível reproduzir o áudio.'));}else{audio.pause();btn.textContent='▶';}});
-    });
     const fotoEl = app.querySelector<HTMLInputElement>('#c52-foto');
     fotoEl?.addEventListener('change', async () => {
       const f = fotoEl.files?.[0]; if (!f) return;
@@ -459,16 +556,49 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       salvar();
       vista = 'chat'; mostrarToast('Perfil salvo. Você já aparece identificado no chat.');
     });
-    app.querySelectorAll<HTMLElement>('[data-acao]').forEach((b) => b.addEventListener('click', () => void acao(b)));
+    ligarAcoes(app);
+  }
+  function ligarAcoes(escopo: ParentNode) {
+    escopo.querySelectorAll<HTMLElement>('[data-acao]').forEach((b) => b.addEventListener('click', () => void acao(b)));
+  }
+  function ligarBuscaConversa(escopo: ParentNode) {
+    const buscaConvEl=escopo.querySelector<HTMLInputElement>('#c52-busca-conv');
+    buscaConvEl?.addEventListener('input',()=>{buscaConv=buscaConvEl.value;render(true);
+      const novo=app.querySelector<HTMLInputElement>('#c52-busca-conv');novo?.focus({preventScroll:true});});
+  }
+  function ligarMensagens(escopo: ParentNode) {
+    escopo.querySelectorAll<HTMLButtonElement>('[data-audio-play]').forEach(btn=>{
+      const audio=btn.parentElement?.querySelector('audio');
+      const dados=estado.mensagens.find(m=>m.id===audio?.dataset.audioId)?.audio;
+      if(audio && dados) {
+        const partes=/^data:(audio\/[a-z0-9.+-]+);base64,(.*)$/i.exec(dados);
+        if(partes) try {
+          const bytes=Uint8Array.from(atob(partes[2]), c=>c.charCodeAt(0));
+          const url=URL.createObjectURL(new Blob([bytes],{type:partes[1]}));
+          urlsAudio.add(url);audio.src=url;
+        } catch { /* anexo inválido */ }
+      }
+      const tempo=btn.parentElement?.querySelector('.c52-audio-tempo');
+      const fmt=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+      audio?.addEventListener('loadedmetadata',()=>{if(tempo&&isFinite(audio.duration))tempo.textContent=fmt(audio.duration);});
+      audio?.addEventListener('timeupdate',()=>{if(tempo)tempo.textContent=fmt(audio.currentTime);
+        const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const frac=audio.duration?audio.currentTime/audio.duration:0;
+        barras?.forEach((bar,i)=>bar.classList.toggle('tocada',i/barras.length<=frac));});
+      audio?.addEventListener('ended',()=>{btn.textContent='▶';}); audio?.addEventListener('pause',()=>{btn.textContent='▶';});
+      btn.addEventListener('click',()=>{if(!audio)return;
+        app.querySelectorAll('audio').forEach(a=>{if(a!==audio)a.pause();});
+        if(audio.paused){void audio.play().then(()=>{btn.textContent='⏸';}).catch(()=>mostrarToast('Não foi possível reproduzir o áudio.'));}else{audio.pause();btn.textContent='▶';}});
+    });
+    if(escopo!==app)ligarAcoes(escopo);
   }
 
   async function acao(b: HTMLElement) {
     const tipo = b.dataset.acao; const id = b.dataset.id ?? '';
-    if (tipo === 'voltar') { encerrado=true; limparAudio(); ctx.voltar(); }
+    if (tipo === 'voltar') { encerrado=true; pararViewport(); ctx.voltar(); }
     else if (tipo === 'abrir-drawer') { conversaAberta=false; render(true); }
     else if (tipo === 'fechar-drawer') { conversaAberta=false; render(true); }
     else if (tipo === 'regras') sheetRegras();
-    else if (tipo === 'emoji') { emojiAberto=!emojiAberto; render(true); }
+    else if (tipo === 'emoji') { alternarEmoji(!emojiAberto); }
     else if (tipo === 'pular-perfil') { vista = 'chat'; render(); }
     else if (tipo === 'entrar-empresa') { vista = 'perfil'; conversaAberta=false; mostrarToast('Informe o código da empresa no perfil. O admin aprova a entrada.'); }
     else if (tipo === 'dm') { abrirConversa(`dm:${id}`); }
@@ -489,4 +619,5 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   render();
+  iniciarViewport();
 }

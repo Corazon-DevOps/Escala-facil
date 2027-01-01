@@ -298,3 +298,57 @@
 .c52 .c52-msg.minha .c52-msg-menu .c52-msg-acoes{right:auto;left:0}
 .c52 .c52-msg-menu .c52-msg-acoes button{padding:10px;text-align:left;white-space:nowrap;font-size:12px;color:var(--tinta)}
 .c52 .c52-msg-menu .c52-msg-acoes button:hover{background:var(--lav);border-radius:7px}
+
+/* v55 — janela visível do Android/PWA; sem rolar o documento atrás do chat. */
+html.c52-scroll-lock,html.c52-scroll-lock body{overflow:hidden;overscroll-behavior:none;scroll-behavior:auto}
+.c52{top:var(--c52-vtop,0px);bottom:auto;height:var(--c52-vh,100dvh);max-height:none;overflow:hidden;overscroll-behavior:none}
+.c52 .c52-corpo,.c52 .c52-main,.c52 .c52-chat{min-height:0;overflow:hidden}
+.c52 .c52-chat{width:100%}
+.c52 .c52-topo,.c52 .c52-chat-topo,.c52 .c52-nav,.c52 .c52-digitando,.c52 .c52-anexo,.c52 .c52-composer{flex-shrink:0}
+.c52 .c52-chat-topo{position:relative;z-index:5;gap:9px}
+.c52 .c52-msgs{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:auto;scrollbar-width:thin}
+.c52 .c52-msgs>.c52-msg,.c52 .c52-msgs>.c52-dia{flex-shrink:0}
+.c52 .c52-msgs::-webkit-scrollbar{width:4px}
+.c52 .c52-msgs::-webkit-scrollbar-thumb{background:var(--lav2);border-radius:4px}
+.c52 .c52-campo{display:block;flex:1 1 0;width:0;min-width:0;min-height:44px;max-height:none;box-sizing:border-box;line-height:22px;padding:10px 12px;resize:none;overflow-x:hidden;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;font-family:inherit}
+.c52 .c52-campo::-webkit-scrollbar{display:none}
+.c52 .c52-campo:focus{outline:1px solid var(--roxo2);outline-offset:-1px}
+.c52 .c52-composer{align-items:flex-end;padding:8px 12px max(8px,env(safe-area-inset-bottom));gap:5px;min-height:60px}
+.c52 .c52-composer .c52-icone-btn,.c52 .c52-composer .c52-mais{height:44px;width:38px;flex:none}
+.c52 .c52-composer .c52-enviar{width:44px;height:44px;flex:none}
+.c52 .c52-composer [aria-expanded="true"]{background:var(--lav2);color:var(--roxo)}
+.c52 .c52-emojis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:8px;margin:5px 12px 8px;flex:0 1 auto;min-height:0;max-height:min(190px,32%);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;border-radius:16px;scrollbar-width:thin}
+.c52 .c52-emojis[hidden]{display:none!important}
+.c52 .c52-emojis button{width:100%;min-width:0;min-height:42px;height:42px;padding:0;display:grid;place-items:center;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:24px;line-height:1;background:none;border:none}
+.c52 .c52-emojis button:active{background:var(--lav2)}
+.c52 .c52-bolha p{font-family:system-ui,-apple-system,"Segoe UI","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.c52 .c52-msg .c52-bolha-wrap{max-width:min(76%,470px);min-width:0}
+.c52 .c52-msg-foto{max-width:100%;height:auto}
+.c52 .c52-audio{min-width:0;width:min(240px,55vw);max-width:100%}
+.c52 .c52-toast{bottom:calc(68px + env(safe-area-inset-bottom));z-index:10}
+.c52 .c52-sheet{max-height:100%;overflow:auto}
+.c52 .c52-busca-conv input{font-size:16px}
+@media(max-width:899px){
+  .c52 .c52-chat-topo{min-height:60px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+  .c52.c52-conversation-open .c52-chat-topo{padding-top:max(8px,env(safe-area-inset-top))}
+  .c52 .c52-chat-topo .c52-avatar{width:40px;height:40px}
+  .c52 .c52-chat-topo .c52-icone-btn{width:36px;height:44px}
+  .c52 .c52-chat-titulo strong{font-size:16px}
+  .c52 .c52-chat-titulo span{font-size:12px}
+  .c52 .c52-composer{padding-inline:6px;gap:3px}
+  .c52 .c52-composer .c52-icone-btn,.c52 .c52-composer .c52-mais{width:35px}
+  .c52 .c52-emojis{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .c52.c52-teclado .c52-composer{padding-bottom:8px}
+}
+@media(max-width:360px){
+  .c52 .c52-composer .c52-icone-btn,.c52 .c52-composer .c52-mais{width:32px}
+  .c52 .c52-composer .c52-enviar{width:40px}
+  .c52 .c52-campo{padding-inline:9px}
+}
+@media(max-height:450px){
+  .c52 .c52-chat-topo{min-height:48px;padding-block:3px}
+  .c52 .c52-chat-topo .c52-avatar{width:34px;height:34px}
+  .c52 .c52-msgs{padding-block:7px}
+}
+/* Não permitir que o foco do teclado faça scroll programático no contêiner. */
+@supports(overflow:clip){.c52,.c52 .c52-corpo,.c52 .c52-main,.c52 .c52-chat{overflow:clip}}
