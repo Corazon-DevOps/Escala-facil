@@ -11,7 +11,7 @@ import { supabase } from './supabase';
 import type { Escala } from './escala';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'chat-clt-v52-discord-sem-feed';
+export const VERSAO_COMUNIDADE = 'chat-clt-v53-premium-lavanda';
 
 export interface ContextoComunidade {
   session: Session;
@@ -37,7 +37,7 @@ interface Servidor { id: string; nome: string; tipo: 'empresa' | 'regional'; cid
 interface Msg {
   id: string; conversa: string; autorId: string; nome: string; empresa: string;
   cidade: string; uf: string; foto: string; texto: string; imagem?: string;
-  audio?: string; ts: number; lida?: boolean;
+  audio?: string; ts: number; lida?: boolean; enviando?: boolean;
 }
 interface Denuncia { id: string; alvo: string; motivo: string; ts: number; resolvida?: boolean }
 interface PedidoEntrada { id: string; nome: string; empresa: string; cidade: string; codigo: string; ts: number }
@@ -114,6 +114,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch { /* foto grande: segue na sessão */ } };
 
+  app.innerHTML='<div class="c52 c52-skeleton" aria-label="Carregando Chat CLT"><div class="c52-skel-topo"></div><div class="c52-skel-linha"></div><div class="c52-skel-linha curta"></div><div class="c52-skel-bolha"></div><div class="c52-skel-bolha minha"></div></div>';
   // Live-ready: sonda chat_perfis. Sem tabela = demo rotulada, nada quebra.
   let live = false;
   let canalRt: RealtimeChannel | null = null;
@@ -136,86 +137,101 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   let anexoFoto = '';
   let anexoAudio = '';
   let presencasLive = new Set<string>();
+  let buscaConv=''; let emojiAberto=false; let enviando=false;
 
   const servidor = () => SERVIDORES.find((s) => s.id === servidorId) ?? SERVIDORES[0];
   const canalAtual = (): Canal | null => servidor().canais.find((c) => c.id === conversaId) ?? null;
   const pessoaDM = (): Pessoa | null => conversaId.startsWith('dm:') ? PESSOAS.find((p) => p.id === conversaId.slice(3)) ?? null : null;
   const tituloConversa = () => pessoaDM()?.nome ?? `#${canalAtual()?.nome ?? 'geral'}`;
   const totalNaoLidas = () => Object.values(estado.naoLidas).reduce((a, b) => a + b, 0);
+  const ultimaMsg=(id:string)=>[...estado.mensagens].reverse().find(m=>m.conversa===id);
+  const previa=(id:string)=>{const m=ultimaMsg(id); if(!m) return 'Nenhuma mensagem ainda'; return m.audio?'Mensagem de voz':m.imagem?(m.texto||'Foto'):m.texto;};
+  const quando=(ts?:number)=>{if(!ts)return'';const d=new Date(ts),h=new Date();const dia=(x:Date)=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();const dif=(dia(h)-dia(d))/86400000;return dif===0?hora(ts):dif===1?'Ontem':d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});};
+  const rotuloDia=(ts:number)=>{const q=quando(ts);return q==='Ontem'?'Ontem':q.includes('/')?new Date(ts).toLocaleDateString('pt-BR',{day:'numeric',month:'long'}):'Hoje';};
+  const matiz=(nome:string)=>[...nome].reduce((a,c)=>a+c.charCodeAt(0),0)%360;
 
   function avatarHTML(nome: string, foto: string, presenca?: string, cls = ''): string {
     const ponto = presenca ? `<span class="c52-ponto ${presenca === 'online' ? 'on' : 'off'}" aria-label="${presenca}"></span>` : '';
-    return `<span class="c52-avatar ${cls}">${foto ? `<img src="${esc(foto)}" alt="">` : esc(iniciais(nome))}${ponto}</span>`;
+    return `<span class="c52-avatar ${cls}" style="--h:${matiz(nome)}">${foto ? `<img src="${esc(foto)}" alt="">` : esc(iniciais(nome))}${ponto}</span>`;
   }
 
   function drawerHTML(): string {
-    const servidores = SERVIDORES.map((s) => `
-      <button type="button" class="c52-serv ${s.id === servidorId ? 'ativo' : ''}" data-servidor="${s.id}" title="${esc(s.nome)}" aria-label="${esc(s.nome)}">${esc(iniciais(s.nome))}</button>`).join('');
-    const canais = servidor().canais.map((c) => `
-      <button type="button" class="c52-canal ${c.id === conversaId ? 'ativo' : ''}" data-conversa="${c.id}">
-        <span class="c52-hash">#</span><span class="c52-canal-nome">${esc(c.nome)}</span>
-        ${estado.naoLidas[c.id] ? `<span class="c52-badge">${estado.naoLidas[c.id]}</span>` : ''}
-      </button>`).join('');
-    const dms = PESSOAS.filter((p) => estado.mensagens.some((m) => m.conversa === `dm:${p.id}`)).map((p) => `
-      <button type="button" class="c52-canal ${conversaId === `dm:${p.id}` ? 'ativo' : ''}" data-conversa="dm:${p.id}">
-        ${avatarHTML(p.nome, p.foto, p.presenca, 'mini')}<span class="c52-canal-nome">${esc(p.nome)}</span>
-        ${estado.naoLidas[`dm:${p.id}`] ? `<span class="c52-badge">${estado.naoLidas[`dm:${p.id}`]}</span>` : ''}
-      </button>`).join('');
-    return `<aside class="c52-drawer ${drawerAberto ? 'aberto' : ''}" aria-label="Servidores e canais">
-      <div class="c52-rail">${servidores}
-        <button type="button" class="c52-serv entrar" data-acao="entrar-empresa" title="Entrar com código da empresa" aria-label="Entrar com código da empresa">+</button>
-      </div>
-      <div class="c52-canais">
-        <div class="c52-serv-nome">${esc(servidor().nome)}</div>
-        <div class="c52-serv-meta">${servidor().tipo === 'regional' ? 'Regional · empresas da cidade' : 'Servidor da empresa'} · ${esc(servidor().cidade)}/${esc(servidor().uf)}</div>
-        <div class="c52-grupo">Canais</div>${canais}
-        <div class="c52-grupo">Conversas diretas</div>${dms || '<p class="c52-vazio-mini">Nenhuma ainda. Busque em Pessoas.</p>'}
+    const q=buscaConv.toLowerCase();
+    const item=(id:string,nome:string,sub:string,avatar:string,grupo:boolean)=>{
+      const u=ultimaMsg(id); if(q && !`${nome} ${sub} ${previa(id)}`.toLowerCase().includes(q)) return '';
+      return `<button type="button" class="c52-conv ${id===conversaId?'ativo':''}" data-conversa="${id}">
+        ${avatar}<span class="c52-conv-info"><span class="c52-conv-topo"><strong>${esc(nome)}</strong><time>${quando(u?.ts)}</time></span>
+        <span class="c52-conv-previa">${grupo?'<em>Grupo · </em>':''}${esc(previa(id))}</span></span>
+        ${estado.naoLidas[id]?`<span class="c52-badge">${estado.naoLidas[id]}</span>`:''}</button>`;};
+    const canais=servidor().canais.map(c=>item(c.id,'#'+c.nome,c.topico,
+      `<span class="c52-avatar grupo" style="--h:${matiz(c.nome)}">#</span>`,true)).join('');
+    const dms=PESSOAS.filter(p=>estado.mensagens.some(m=>m.conversa===`dm:${p.id}`))
+      .map(p=>item(`dm:${p.id}`,p.nome,`${p.empresa} ${p.cidade}`,avatarHTML(p.nome,p.foto,p.presenca),false)).join('');
+    return `<aside class="c52-drawer ${drawerAberto?'aberto':''}" aria-label="Conversas">
+      <div class="c52-lista-topo"><div><strong>Conversas</strong><span>${esc(servidor().nome)} · ${esc(servidor().cidade)}/${esc(servidor().uf)}</span></div>
+      <button type="button" class="c52-icone-btn" data-acao="entrar-empresa" aria-label="Entrar com código da empresa" title="Código da empresa">+</button></div>
+      <div class="c52-servidores" role="tablist" aria-label="Servidores">${SERVIDORES.map(sv=>`
+        <button type="button" role="tab" aria-selected="${sv.id===servidorId}" class="c52-serv ${sv.id===servidorId?'ativo':''}" data-servidor="${sv.id}">${esc(iniciais(sv.nome))}<span>${esc(sv.tipo==='regional'?'Regional':sv.nome)}</span></button>`).join('')}</div>
+      <label class="c52-busca-conv"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="c52-busca-conv" type="search" placeholder="Buscar conversas…" value="${esc(buscaConv)}"></label>
+      <div class="c52-lista-scroll">
+        <div class="c52-grupo">Canais do servidor</div>${canais||'<p class="c52-vazio-mini">Nada encontrado.</p>'}
+        <div class="c52-grupo">Conversas diretas</div>${dms||'<p class="c52-vazio-mini">Nenhuma ainda. Busque em Pessoas.</p>'}
         <button type="button" class="c52-regras-btn" data-acao="regras">Regras do canal</button>
-      </div>
-    </aside>
-    ${drawerAberto ? '<button type="button" class="c52-veu" data-acao="fechar-drawer" aria-label="Fechar canais"></button>' : ''}`;
+      </div></aside>
+    ${drawerAberto?'<button type="button" class="c52-veu" data-acao="fechar-drawer" aria-label="Fechar conversas"></button>':''}`;
   }
 
   function mensagensHTML(): string {
-    const lista = estado.mensagens.filter((m) => m.conversa === conversaId && !estado.bloqueados.includes(m.autorId));
-    if (!lista.length) return '<p class="c52-vazio">Nenhuma mensagem aqui ainda. Comece a conversa.</p>';
-    return lista.map((m) => {
-      const minha = m.autorId === meuId;
-      const recibo = minha && estado.perfil.reciboLeitura ? `<span class="c52-recibo" title="${m.lida ? 'Lida' : 'Enviada'}">${m.lida ? '✓✓' : '✓'}</span>` : '';
-      return `<article class="c52-msg ${minha ? 'minha' : ''}" data-msg="${m.id}">
-        ${avatarHTML(m.nome, m.foto)}
-        <div class="c52-msg-corpo">
-          <div class="c52-msg-topo"><strong>${esc(m.nome)}</strong><span class="c52-msg-meta">${esc(m.empresa)} · ${esc(m.cidade)}/${esc(m.uf)}</span><time>${hora(m.ts)}</time></div>
-          ${m.texto ? `<p>${esc(m.texto)}</p>` : ''}
-          ${m.imagem ? `<img class="c52-msg-foto" src="${esc(m.imagem)}" alt="Foto enviada">` : ''}
-          ${m.audio ? `<audio controls preload="metadata" src="${esc(m.audio)}"></audio>` : ''}
-          <div class="c52-msg-acoes">${recibo}
-            ${minha || ctx.souAdmin ? `<button type="button" data-acao="apagar-msg" data-id="${m.id}">Apagar</button>` : ''}
-            ${!minha ? `<button type="button" data-acao="denunciar-msg" data-id="${m.id}">Denunciar</button>
-            <button type="button" data-acao="bloquear" data-id="${m.autorId}">Bloquear</button>` : ''}
+    const lista=estado.mensagens.filter(m=>m.conversa===conversaId&&!estado.bloqueados.includes(m.autorId));
+    if(!lista.length) return '<div class="c52-vazio"><strong>Nenhuma mensagem ainda</strong><span>Comece a conversa por aqui.</span></div>';
+    let diaAnterior='';
+    return lista.map((m,i)=>{
+      const minha=m.autorId===meuId; const dia=rotuloDia(m.ts);
+      const separador=dia!==diaAnterior?`<div class="c52-dia"><span>${dia}</span></div>`:''; diaAnterior=dia;
+      const agrupada=i>0&&lista[i-1].autorId===m.autorId&&m.ts-lista[i-1].ts<300000;
+      const recibo=minha&&estado.perfil.reciboLeitura?`<span class="c52-recibo" title="${m.enviando?'Enviando':m.lida?'Lida':'Enviada'}">${m.enviando?'◷':m.lida?'✓✓':'✓'}</span>`:'';
+      const barras=Array.from({length:28},(_,k)=>{const h=6+((m.id.charCodeAt(k%m.id.length)+k*7)%20);return `<i style="height:${h}px"></i>`;}).join('');
+      return `${separador}<article class="c52-msg ${minha?'minha':'deles'} ${agrupada?'agrupada':''}" data-msg="${m.id}">
+        ${!minha&&!agrupada?avatarHTML(m.nome,m.foto):'<span class="c52-avatar-espaco"></span>'}
+        <div class="c52-bolha-wrap">
+          ${!minha&&!agrupada?`<div class="c52-msg-autor"><strong>${esc(m.nome)}</strong><span>${esc(m.empresa)} · ${esc(m.cidade)}/${esc(m.uf)}</span></div>`:''}
+          <div class="c52-bolha ${m.imagem?'com-foto':''}">
+            ${m.imagem?`<img class="c52-msg-foto" src="${esc(m.imagem)}" alt="Foto enviada">`:''}
+            ${m.texto?`<p>${esc(m.texto)}</p>`:''}
+            ${m.audio?`<div class="c52-audio"><button type="button" class="c52-audio-play" data-audio-play aria-label="Ouvir áudio">▶</button><span class="c52-onda">${barras}</span><span class="c52-audio-tempo">0:00</span><audio preload="metadata" src="${esc(m.audio)}"></audio></div>`:''}
+            <span class="c52-msg-hora">${hora(m.ts)} ${recibo}</span>
           </div>
-        </div></article>`;
-    }).join('');
+          <div class="c52-msg-acoes">
+            ${minha||ctx.souAdmin?`<button type="button" data-acao="apagar-msg" data-id="${m.id}">Apagar</button>`:''}
+            ${!minha?`<button type="button" data-acao="denunciar-msg" data-id="${m.id}">Denunciar</button><button type="button" data-acao="bloquear" data-id="${m.autorId}">Bloquear</button>`:''}
+          </div>
+        </div></article>`;}).join('');
   }
 
   function vistaChatHTML(): string {
-    const p = pessoaDM(); const c = canalAtual();
-    const subtitulo = p ? `${esc(p.empresa)} · ${esc(p.cidade)}/${esc(p.uf)} · ${p.presenca}${p.status ? ` · ${esc(p.status)}` : ''}` : esc(c?.topico ?? '');
+    const p=pessoaDM(); const c=canalAtual();
+    const subtitulo=p?`${p.presenca==='online'?'Online':'Ausente'} · ${esc(p.empresa)} · ${esc(p.cidade)}/${esc(p.uf)}`:esc(c?.topico??'');
+    const avatarTopo=p?avatarHTML(p.nome,p.foto,p.presenca):`<span class="c52-avatar grupo" style="--h:${matiz(c?.nome??'geral')}">#</span>`;
+    const emojis=['😀','😂','❤️','👍','🙏','🔥','👏','😴','☕','🎉','💪','✅'];
     return `<section class="c52-chat">
       <header class="c52-chat-topo">
-        <button type="button" class="c52-icone-btn so-mobile" data-acao="abrir-drawer" aria-label="Servidores e canais">☰</button>
-        <div class="c52-chat-titulo"><strong>${esc(tituloConversa())}</strong><span>${subtitulo}</span></div>
+        <button type="button" class="c52-icone-btn so-mobile" data-acao="abrir-drawer" aria-label="Conversas">‹</button>
+        ${avatarTopo}
+        <div class="c52-chat-titulo"><strong>${esc(tituloConversa())}</strong><span class="${p?.presenca==='online'?'online-txt':''}">${subtitulo}</span></div>
         <button type="button" class="c52-icone-btn" data-acao="regras" aria-label="Regras do canal" title="Regras">§</button>
       </header>
       <div class="c52-msgs" id="c52-msgs">${mensagensHTML()}</div>
-      <div class="c52-digitando" aria-live="polite">${digitando ? esc(digitando) : ''}</div>
-      ${(anexoFoto || anexoAudio) ? `<div class="c52-anexo">${anexoFoto ? `<img src="${esc(anexoFoto)}" alt="Foto anexada">` : '<span>🎙 Áudio anexado</span>'}<button type="button" data-acao="remover-anexo">Remover</button></div>` : ''}
+      <div class="c52-digitando" aria-live="polite">${digitando?esc(digitando):''}</div>
+      ${(anexoFoto||anexoAudio)?`<div class="c52-anexo">${anexoFoto?`<img src="${esc(anexoFoto)}" alt="Foto anexada">`:'<span>Áudio anexado</span>'}<button type="button" data-acao="remover-anexo">Remover</button></div>`:''}
+      ${emojiAberto?`<div class="c52-emojis" role="group" aria-label="Emojis">${emojis.map(e=>`<button type="button" data-emoji="${e}" aria-label="Inserir ${e}">${e}</button>`).join('')}</div>`:''}
       <form class="c52-composer" id="c52-form">
-        <label class="c52-icone-btn" title="Enviar foto" aria-label="Enviar foto">🖼<input type="file" accept="image/*" id="c52-foto" hidden></label>
-        <button type="button" class="c52-icone-btn ${gravando ? 'gravando' : ''}" data-acao="gravar" aria-label="${gravando ? 'Parar gravação' : 'Gravar áudio'}">${gravando ? '⏹' : '🎙'}</button>
-        <label class="c52-icone-btn" title="Anexar áudio" aria-label="Anexar arquivo de áudio">🎵<input type="file" accept="audio/*" id="c52-audio-file" hidden></label>
-        <input class="c52-campo" id="c52-texto" type="text" placeholder="Mensagem em ${esc(tituloConversa())}" autocomplete="off" maxlength="2000">
-        <button type="submit" class="c52-enviar">Enviar</button>
+        <label class="c52-mais" title="Enviar foto" aria-label="Enviar foto">+<input type="file" accept="image/*" id="c52-foto" hidden></label>
+        <button type="button" class="c52-icone-btn" data-acao="emoji" aria-label="Emojis">☺</button>
+        <textarea class="c52-campo" id="c52-texto" rows="1" placeholder="Mensagem…" autocomplete="off" maxlength="2000" aria-label="Mensagem"></textarea>
+        <button type="button" class="c52-icone-btn ${gravando?'gravando':''}" data-acao="gravar" aria-label="${gravando?'Parar gravação':'Gravar áudio'}">${gravando?'⏹':'🎙'}</button>
+        <label class="c52-icone-btn anexo-audio" title="Anexar áudio" aria-label="Anexar arquivo de áudio">♪<input type="file" accept="audio/*" id="c52-audio-file" hidden></label>
+        <button type="submit" class="c52-enviar" ${enviando?'disabled':''} aria-label="Enviar mensagem">${enviando?'…':'➤'}</button>
       </form>
     </section>`;
   }
@@ -277,7 +293,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   function render(manterScroll = false) {
     const msgsEl = app.querySelector<HTMLElement>('#c52-msgs');
     const scrollAntigo = msgsEl ? msgsEl.scrollTop : 0;
-    const textoAntigo = app.querySelector<HTMLInputElement>('#c52-texto')?.value ?? '';
+    const textoAntigo = app.querySelector<HTMLTextAreaElement>('#c52-texto')?.value ?? '';
     const focoTexto = document.activeElement?.id === 'c52-texto';
     const corpo = vista === 'chat' ? vistaChatHTML() : vista === 'pessoas' ? vistaPessoasHTML() : vista === 'perfil' ? vistaPerfilHTML() : vistaModeracaoHTML();
     app.innerHTML = `<div class="c52" data-versao="${VERSAO_COMUNIDADE}">
@@ -298,7 +314,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     </div>`;
     const novoMsgs = app.querySelector<HTMLElement>('#c52-msgs');
     if (novoMsgs) novoMsgs.scrollTop = manterScroll ? scrollAntigo : novoMsgs.scrollHeight;
-    const campo = app.querySelector<HTMLInputElement>('#c52-texto');
+    const campo = app.querySelector<HTMLTextAreaElement>('#c52-texto');
     if (campo && textoAntigo) campo.value = textoAntigo;
     if (campo && focoTexto) campo.focus();
     ligar();
@@ -341,7 +357,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       foto: pf.foto, texto: texto.trim(), imagem: anexoFoto || undefined,
       audio: anexoAudio || undefined, ts: Date.now(), lida: false,
     };
-    estado.mensagens.push(msg); anexoFoto = ''; anexoAudio = ''; salvar(); render();
+    msg.enviando=true; enviando=true; estado.mensagens.push(msg); anexoFoto=''; anexoAudio=''; emojiAberto=false; salvar(); render();
+    window.setTimeout(()=>{msg.enviando=false;enviando=false;salvar();render(true);},650);
     if (live && supabase) {
       try {
         await supabase.from('chat_mensagens').insert({
@@ -388,8 +405,30 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     });
     app.querySelector('#c52-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const campo = app.querySelector<HTMLInputElement>('#c52-texto');
+      const campo = app.querySelector<HTMLTextAreaElement>('#c52-texto');
       void enviar(campo?.value ?? '');
+    });
+    const campoTxt=app.querySelector<HTMLTextAreaElement>('#c52-texto');
+    const ajustar=()=>{if(!campoTxt)return;campoTxt.style.height='auto';campoTxt.style.height=Math.min(campoTxt.scrollHeight,120)+'px';};
+    campoTxt?.addEventListener('input',ajustar); ajustar();
+    campoTxt?.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void enviar(campoTxt.value);}});
+    const buscaConvEl=app.querySelector<HTMLInputElement>('#c52-busca-conv');
+    buscaConvEl?.addEventListener('input',()=>{buscaConv=buscaConvEl.value;const pos=buscaConvEl.selectionStart;render(true);
+      const novo=app.querySelector<HTMLInputElement>('#c52-busca-conv');novo?.focus();novo?.setSelectionRange(pos,pos);});
+    app.querySelectorAll<HTMLElement>('[data-emoji]').forEach(b=>b.addEventListener('click',()=>{
+      const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto'); if(campo){campo.value+=b.dataset.emoji??'';campo.focus();campo.dispatchEvent(new Event('input'));}
+    }));
+    app.querySelectorAll<HTMLButtonElement>('[data-audio-play]').forEach(btn=>{
+      const audio=btn.parentElement?.querySelector('audio'); const tempo=btn.parentElement?.querySelector('.c52-audio-tempo');
+      const fmt=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+      audio?.addEventListener('loadedmetadata',()=>{if(tempo&&isFinite(audio.duration))tempo.textContent=fmt(audio.duration);});
+      audio?.addEventListener('timeupdate',()=>{if(tempo)tempo.textContent=fmt(audio.currentTime);
+        const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const frac=audio.duration?audio.currentTime/audio.duration:0;
+        barras?.forEach((bar,i)=>bar.classList.toggle('tocada',i/barras.length<=frac));});
+      audio?.addEventListener('ended',()=>{btn.textContent='▶';});
+      btn.addEventListener('click',()=>{if(!audio)return;
+        app.querySelectorAll('audio').forEach(a=>{if(a!==audio)a.pause();});
+        if(audio.paused){void audio.play();btn.textContent='⏸';}else{audio.pause();btn.textContent='▶';}});
     });
     const fotoEl = app.querySelector<HTMLInputElement>('#c52-foto');
     fotoEl?.addEventListener('change', async () => {
@@ -439,6 +478,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     else if (tipo === 'abrir-drawer') { drawerAberto = true; render(true); }
     else if (tipo === 'fechar-drawer') { drawerAberto = false; render(true); }
     else if (tipo === 'regras') sheetRegras();
+    else if (tipo === 'emoji') { emojiAberto=!emojiAberto; render(true); }
     else if (tipo === 'pular-perfil') { vista = 'chat'; render(); }
     else if (tipo === 'entrar-empresa') { vista = 'perfil'; drawerAberto = false; mostrarToast('Informe o código da empresa no perfil. O admin aprova a entrada.'); }
     else if (tipo === 'dm') { conversaId = `dm:${id}`; estado.naoLidas[conversaId] = 0; vista = 'chat'; salvar(); render(); }
