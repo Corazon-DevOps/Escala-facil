@@ -8,7 +8,7 @@ import './comunidade.css';
 import type { Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v55';
+export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v56';
 
 export interface ContextoComunidade {
   session: Session;
@@ -34,7 +34,7 @@ interface Servidor { id: string; nome: string; tipo: 'empresa' | 'regional'; cid
 interface Msg {
   id: string; conversa: string; autorId: string; nome: string; empresa: string;
   cidade: string; uf: string; foto: string; texto: string; imagem?: string;
-  audio?: string; ts: number; lida?: boolean; enviando?: boolean;
+  audio?: string; duracaoAudio?: number; ts: number; lida?: boolean; enviando?: boolean;
 }
 interface Denuncia { id: string; alvo: string; motivo: string; ts: number; resolvida?: boolean }
 interface PedidoEntrada { id: string; nome: string; empresa: string; cidade: string; codigo: string; ts: number }
@@ -129,6 +129,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     visual?.removeEventListener('scroll', agendarViewport);
     window.removeEventListener('resize', agendarViewport);
     observador?.disconnect();
+    cancelarCaptura();
+    limparPreviaAudio();
+    window.removeEventListener('pagehide', aoOcultar);
+    document.removeEventListener('visibilitychange', aoOcultar);
     limparAudio();
     // Não destravar uma instância nova que já tenha assumido a tela.
     if (!document.querySelector('.c52') || app.firstElementChild === root)
@@ -139,6 +143,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     visual?.addEventListener('resize', agendarViewport);
     visual?.addEventListener('scroll', agendarViewport);
     window.addEventListener('resize', agendarViewport);
+    window.addEventListener('pagehide', aoOcultar);
+    document.addEventListener('visibilitychange', aoOcultar);
     observador = new MutationObserver(() => { if (!ativo()) pararViewport(); });
     observador.observe(app, { childList: true });
     sincronizarViewport();
@@ -184,6 +190,128 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   let anexoFoto = '';
   let anexoAudio = '';
+  let previaAudioUrl = '';
+  let anexoAudioDuracao=0;
+  let inicioGravacao=0;
+  let anexosAbertos=false;
+  let gravacao: 'idle'|'requesting'|'recording'|'stopping'='idle';
+  let geracaoAudio=0;
+  let streamAudio: MediaStream|null=null;
+  let recorderAudio: MediaRecorder|null=null;
+  let tempoGravacao=0;
+  let intervaloGravacao=0;
+  const MAX_AUDIO_BYTES=2*1024*1024;
+  const MAX_AUDIO_SEGUNDOS=60;
+  const formatarTempo=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+  const estaNaConversa=(id:string)=>ativo()&&vista==='chat'&&conversaAberta&&conversaId===id;
+  function limparPreviaAudio(){
+    if(previaAudioUrl)URL.revokeObjectURL(previaAudioUrl);
+    previaAudioUrl='';
+  }
+  function liberarMicrofone(){
+    window.clearInterval(intervaloGravacao);intervaloGravacao=0;
+    streamAudio?.getTracks().forEach(track=>track.stop());streamAudio=null;
+  }
+  function cancelarCaptura(){
+    geracaoAudio++;
+    const recorder=recorderAudio;recorderAudio=null;
+    if(recorder && recorder.state!=='inactive')try{recorder.stop();}catch{/* já encerrado */}
+    liberarMicrofone();
+    gravacao='idle';tempoGravacao=0;
+  }
+  function aoOcultar(e:Event){
+    if(e.type==='pagehide'||document.hidden){
+      if(gravacao!=='idle'){cancelarCaptura();if(ativo())render(true);}
+    }
+  }
+  function prepararAnexoAudio(dados:string,duracao=0){
+    const blob=decodificarAudio(dados);
+    if(!blob)return false;
+    limparPreviaAudio();anexoAudio=dados;anexoAudioDuracao=duracao;previaAudioUrl=URL.createObjectURL(blob);return true;
+  }
+  function decodificarAudio(dados:string):Blob|null{
+    const partes=/^data:(audio\/[a-z0-9.+-]+)(?:;codecs=[a-z0-9.,+_ -]+)?;base64,(.*)$/i.exec(dados);
+    if(!partes)return null;
+    try{
+      const bytes=Uint8Array.from(atob(partes[2]),c=>c.charCodeAt(0));
+      return new Blob([bytes],{type:partes[1]});
+    }catch{return null;}
+  }
+  function lerBlob(blob:Blob):Promise<string>{
+    return new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>resolve('');reader.readAsDataURL(blob);});
+  }
+  async function iniciarGravacao(){
+    if(gravacao!=='idle'||enviando||!conversaAberta)return;
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){
+      mostrarToast('Gravação indisponível neste navegador. Use + para anexar um áudio.');return;
+    }
+    const destino=conversaId,token=++geracaoAudio;
+    anexosAbertos=false;emojiAberto=false;
+    app.querySelector<HTMLTextAreaElement>('#c52-texto')?.blur();
+    gravacao='requesting';render(true);
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(token!==geracaoAudio||!estaNaConversa(destino)){
+        stream.getTracks().forEach(t=>t.stop());return;
+      }
+      streamAudio=stream;
+      const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));
+      const recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:32000});
+      recorderAudio=recorder;
+      const partes:Blob[]=[];let bytes=0;
+      recorder.ondataavailable=e=>{
+        if(token!==geracaoAudio)return;
+        if(e.data.size){partes.push(e.data);bytes+=e.data.size;}
+        if(bytes>MAX_AUDIO_BYTES&&recorder.state==='recording')finalizarGravacao();
+      };
+      recorder.onerror=()=>{
+        if(token!==geracaoAudio)return;
+        cancelarCaptura();if(estaNaConversa(destino))mostrarToast('Não foi possível gravar. Tente novamente.');
+      };
+      recorder.onstop=async()=>{
+        if(token!==geracaoAudio){stream.getTracks().forEach(t=>t.stop());return;}
+        liberarMicrofone();recorderAudio=null;
+        const tipo=(recorder.mimeType||partes[0]?.type||'').split(';')[0];
+        const blob=new Blob(partes,{type:tipo});
+        if(!blob.size||blob.size>MAX_AUDIO_BYTES||!/^audio\/[a-z0-9.+-]+$/i.test(tipo)){
+          gravacao='idle';if(estaNaConversa(destino))mostrarToast('Áudio inválido ou maior que 2 MB. Grave novamente.');return;
+        }
+        const duracao=Math.max(1,Math.round((Date.now()-inicioGravacao)/1000));
+        const dados=await lerBlob(blob);
+        if(token!==geracaoAudio||!estaNaConversa(destino))return;
+        gravacao='idle';
+        if(!dados||!prepararAnexoAudio(dados,duracao)){mostrarToast('Não foi possível preparar o áudio.');return;}
+        render(true);
+      };
+      recorder.start(250);
+      gravacao='recording';tempoGravacao=0;
+      const inicio=Date.now();inicioGravacao=inicio;
+      render(true);
+      intervaloGravacao=window.setInterval(()=>{
+        tempoGravacao=Math.floor((Date.now()-inicio)/1000);
+        const contador=app.querySelector('#c52-rec-tempo');
+        if(contador)contador.textContent=formatarTempo(tempoGravacao);
+        if(tempoGravacao>=MAX_AUDIO_SEGUNDOS)finalizarGravacao();
+      },250);
+    }catch(e){
+      if(token!==geracaoAudio)return;
+      cancelarCaptura();
+      if(estaNaConversa(destino)){
+        const nome=e instanceof DOMException?e.name:'';
+        mostrarToast(nome==='NotAllowedError'||nome==='SecurityError'?'Permita o microfone nas configurações do navegador ou anexe um áudio pelo +.':'Microfone indisponível. Tente novamente ou anexe um áudio pelo +.');
+      }
+    }
+  }
+  function finalizarGravacao(){
+    if(gravacao!=='recording'||!recorderAudio)return;
+    gravacao='stopping';window.clearInterval(intervaloGravacao);intervaloGravacao=0;
+    try{recorderAudio.stop();}catch{cancelarCaptura();mostrarToast('Não foi possível finalizar a gravação.');return;}
+    render(true);
+  }
+  function limparAnexos(){
+    cancelarCaptura();limparPreviaAudio();anexoAudio='';anexoAudioDuracao=0;anexoFoto='';anexosAbertos=false;emojiAberto=false;
+  }
+
 
   let buscaConv=''; let emojiAberto=false; let enviando=false;
 
@@ -213,7 +341,11 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 3 4 3 4-3 4-3M9 9h.01M15 9h.01"/>'),
     send: icon('<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/>'),
     more: icon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
-    audio: icon('<path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3c1.7 0 3 1 3 3Zm11-2a3 3 0 1 1-3-3c1.7 0 3 1 3 3Z"/>'),
+    audio: icon('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>'),
+    stop: icon('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>'),
+    image: icon('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
+    fileaudio: icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M10 16v-3l5-1v4"/><circle cx="9" cy="16" r="1"/><circle cx="14" cy="16" r="1"/>'),
+    cancel: icon('<path d="m6 6 12 12M18 6 6 18"/>'),
     search: icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
   };
   function drawerHTML(): string {
@@ -254,7 +386,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
           <div class="c52-bolha ${m.imagem?'com-foto':''}">
             ${m.imagem?`<img class="c52-msg-foto" src="${esc(m.imagem)}" alt="Foto enviada">`:''}
             ${m.texto?`<p>${esc(m.texto)}</p>`:''}
-            ${m.audio?`<div class="c52-audio"><button type="button" class="c52-audio-play" data-audio-play aria-label="Ouvir áudio">▶</button><span class="c52-onda">${barras}</span><span class="c52-audio-tempo">0:00</span><audio preload="metadata" data-audio-id="${esc(m.id)}"></audio></div>`:''}
+            ${m.audio?`<div class="c52-audio"><button type="button" class="c52-audio-play" data-audio-play aria-label="Ouvir áudio">▶</button><span class="c52-onda">${barras}</span><span class="c52-audio-tempo">${formatarTempo(m.duracaoAudio??0)}</span><audio preload="metadata" data-audio-id="${esc(m.id)}"></audio></div>`:''}
             <span class="c52-msg-hora">${hora(m.ts)} ${recibo}</span>
           </div>
           <details class="c52-msg-menu"><summary aria-label="Ações da mensagem">⋯</summary><div class="c52-msg-acoes">
@@ -278,14 +410,18 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       </header>
       <div class="c52-msgs" id="c52-msgs">${mensagensHTML()}</div>
       <div class="c52-digitando" aria-live="polite">${digitando?esc(digitando):''}</div>
-      ${(anexoFoto||anexoAudio)?`<div class="c52-anexo">${anexoFoto?`<img src="${esc(anexoFoto)}" alt="Foto anexada">`:'<span>Áudio anexado</span>'}<button type="button" data-acao="remover-anexo">Remover</button></div>`:''}
+      ${anexoFoto?`<div class="c52-anexo"><img src="${esc(anexoFoto)}" alt="Foto anexada"><span>Foto pronta para enviar</span><button type="button" data-acao="remover-foto" aria-label="Remover foto">${icons.cancel}</button></div>`:''}
+      ${anexoAudio?`<div class="c52-anexo c52-previa-audio"><div><strong>Áudio pronto para enviar</strong><audio controls preload="metadata" src="${esc(previaAudioUrl)}" aria-label="Ouvir prévia do áudio"></audio></div><button type="button" data-acao="remover-audio" aria-label="Remover áudio">${icons.cancel}</button></div>`:''}
+      ${gravacao!=='idle'?`<div class="c52-gravacao" role="status"><span class="c52-rec-dot"></span><div><strong>${gravacao==='requesting'?'Aguardando microfone':gravacao==='stopping'?'Preparando áudio':'Gravando áudio'}</strong><span id="c52-rec-tempo">${formatarTempo(tempoGravacao)}</span></div><button type="button" data-acao="cancelar-gravacao" aria-label="Cancelar gravação">${icons.cancel}</button>${gravacao==='recording'?`<button type="button" class="c52-stop-rec" data-acao="finalizar-gravacao" aria-label="Finalizar gravação">${icons.stop}</button>`:''}</div>`:''}
+      <div class="c52-anexos-menu" id="c52-anexos-menu" ${anexosAbertos?'':'hidden'}><button type="button" data-acao="arquivo-foto">${icons.image}<span>Foto</span></button><button type="button" data-acao="arquivo-audio">${icons.fileaudio}<span>Arquivo de áudio</span></button></div>
       <div class="c52-emojis" id="c52-emoji-panel" role="group" aria-label="Emojis" ${emojiAberto?'':'hidden'}>${emojis.map(e=>`<button type="button" data-emoji="${e}" aria-label="Inserir ${e}">${e}</button>`).join('')}</div>
       <form class="c52-composer" id="c52-form">
-        <label class="c52-mais" title="Enviar foto" aria-label="Enviar foto">${icons.plus}<input type="file" accept="image/*" id="c52-foto" hidden></label>
-        <button type="button" class="c52-icone-btn" data-acao="emoji" aria-label="Emojis" aria-controls="c52-emoji-panel" aria-expanded="${emojiAberto}">${icons.smile}</button>
+        <button type="button" class="c52-icone-btn c52-mais" data-acao="anexos" aria-label="Anexar" aria-controls="c52-anexos-menu" aria-expanded="${anexosAbertos}" ${gravacao!=='idle'?'disabled':''}>${icons.plus}</button>
+        <input type="file" accept="image/*" id="c52-foto" hidden><input type="file" accept="audio/*" id="c52-audio-file" hidden>
+        <button type="button" class="c52-icone-btn" data-acao="emoji" aria-label="Emojis" aria-controls="c52-emoji-panel" aria-expanded="${emojiAberto}" ${gravacao!=='idle'?'disabled':''}>${icons.smile}</button>
         <textarea class="c52-campo" id="c52-texto" rows="1" placeholder="Mensagem…" autocomplete="off" enterkeyhint="send" maxlength="2000" aria-label="Mensagem"></textarea>
-        <label class="c52-icone-btn anexo-audio" title="Anexar áudio" aria-label="Anexar arquivo de áudio">${icons.audio}<input type="file" accept="audio/*" id="c52-audio-file" hidden></label>
-        <button type="submit" class="c52-enviar" ${enviando?'disabled':''} aria-label="Enviar mensagem">${enviando?'…':icons.send}</button>
+        <button type="button" class="c52-icone-btn c52-microfone ${gravacao==='recording'?'gravando':''}" data-acao="microfone" aria-label="${gravacao==='recording'?'Parar gravação':'Gravar áudio'}" title="${gravacao==='recording'?'Parar gravação':'Gravar áudio'}" ${gravacao==='requesting'||gravacao==='stopping'?'disabled':''}>${gravacao==='recording'?icons.stop:icons.audio}</button>
+        <button type="submit" class="c52-enviar" ${enviando||gravacao!=='idle'?'disabled':''} aria-label="Enviar mensagem">${enviando?'…':icons.send}</button>
       </form>
     </section>`;
   }
@@ -391,13 +527,27 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     if (!msgs || !conversaAberta || vista !== 'chat') { render(true); return; }
     const topo = msgs.scrollTop;
     const noFim = msgs.scrollHeight - msgs.clientHeight - topo < 56;
-    limparAudio();
-    msgs.innerHTML = mensagensHTML();
-    ligarMensagens(msgs);
+    // Reconciliar mensagens sem desmontar o áudio em reprodução.
+    const modelo=document.createElement('template');modelo.innerHTML=mensagensHTML();
+    let cursor=msgs.firstElementChild;
+    for(const novo of Array.from(modelo.content.children)){
+      const id=(novo as HTMLElement).dataset.msg;
+      const igual=cursor && (id ? (cursor as HTMLElement).dataset.msg===id :
+        !((cursor as HTMLElement).dataset.msg) && cursor.className===novo.className&&cursor.textContent===novo.textContent);
+      if(igual&&cursor){
+        const horaNova=novo.querySelector('.c52-msg-hora');const horaAtual=cursor.querySelector('.c52-msg-hora');
+        if(horaNova&&horaAtual)horaAtual.innerHTML=horaNova.innerHTML;
+        cursor=cursor.nextElementSibling;
+      }else{
+        msgs.insertBefore(novo,cursor);
+        ligarMensagens(novo);
+      }
+    }
+    while(cursor){const proximo=cursor.nextElementSibling;cursor.remove();cursor=proximo;}
     const indicador = app.querySelector<HTMLElement>('.c52-digitando');
     if (indicador) indicador.textContent = digitando;
     const enviarBtn = app.querySelector<HTMLButtonElement>('.c52-enviar');
-    if (enviarBtn) { enviarBtn.disabled = enviando; enviarBtn.innerHTML = enviando ? '…' : icons.send; }
+    if (enviarBtn) { enviarBtn.disabled = enviando||gravacao!=='idle'; enviarBtn.innerHTML = enviando ? '…' : icons.send; }
     // Atualiza a lista em desktop sem desmontar o composer focado.
     const drawer = app.querySelector<HTMLElement>('.c52-drawer');
     if (drawer && !drawer.contains(document.activeElement)) {
@@ -416,6 +566,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   function alternarEmoji(aberto: boolean) {
+    if(aberto&&gravacao!=='idle')return;
+    if(aberto)alternarAnexos(false);
     emojiAberto=aberto;
     const painel=app.querySelector<HTMLElement>('#c52-emoji-panel');
     const botao=app.querySelector<HTMLButtonElement>('[data-acao="emoji"]');
@@ -426,6 +578,16 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     if (painel) painel.hidden=!aberto;
     botao?.setAttribute('aria-expanded',String(aberto));
     if (noFim && msgs) msgs.scrollTop=msgs.scrollHeight;
+    agendarViewport();
+  }
+
+  function alternarAnexos(aberto:boolean){
+    if(aberto&&gravacao!=='idle')return;
+    anexosAbertos=aberto;
+    if(aberto&&emojiAberto)alternarEmoji(false);
+    const menu=app.querySelector<HTMLElement>('#c52-anexos-menu');
+    if(menu)menu.hidden=!aberto;
+    app.querySelector('[data-acao="anexos"]')?.setAttribute('aria-expanded',String(aberto));
     agendarViewport();
   }
 
@@ -454,20 +616,20 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   async function enviar(texto: string) {
-    if (!ativo() || enviando) return;
+    if (!ativo() || enviando || gravacao!=='idle') return;
     if (!texto.trim() && !anexoFoto && !anexoAudio) return;
     const pf = estado.perfil;
     const msg: Msg = {
       id: crypto.randomUUID(), conversa: conversaId, autorId: meuId, nome: pf.nome || ctx.nome,
       empresa: pf.empresa || 'Minha empresa', cidade: pf.cidade || '—', uf: pf.uf || 'RJ',
       foto: pf.foto, texto: texto.trim(), imagem: anexoFoto || undefined,
-      audio: anexoAudio || undefined, ts: Date.now(), lida: false,
+      audio: anexoAudio || undefined, duracaoAudio:anexoAudio?anexoAudioDuracao:undefined, ts: Date.now(), lida: false,
     };
     const destino = conversaId; rascunhos.delete(destino);
-    msg.enviando=true; enviando=true; estado.mensagens.push(msg); anexoFoto=''; anexoAudio=''; salvar();
+    msg.enviando=true; enviando=true; estado.mensagens.push(msg); anexoFoto=''; anexoAudio=''; anexoAudioDuracao=0; limparPreviaAudio(); salvar();
     const campo=app.querySelector<HTMLTextAreaElement>('#c52-texto');
     if(campo){campo.value='';ajustarCampo(campo);}
-    app.querySelector('.c52-anexo')?.remove();
+    app.querySelectorAll('.c52-anexo').forEach(el=>el.remove());alternarAnexos(false);
     alternarEmoji(false); atualizarConversa(true);
     depois(()=>{msg.enviando=false;enviando=false;salvar();atualizarConversa();},350);
     const outro = pessoaDM() ?? PESSOAS.find(p=>p.presenca==='online'&&!estado.bloqueados.includes(p.id));
@@ -485,13 +647,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   function abrirConversa(id: string) {
-    conversaId=id; conversaAberta=true; vista='chat'; digitando=''; anexoFoto=''; anexoAudio=''; emojiAberto=false;
+    limparAnexos();conversaId=id; conversaAberta=true; vista='chat'; digitando='';
     estado.naoLidas[id]=0;salvar();render();
   }
 
   function ligarNavegacao(escopo: ParentNode) {
     escopo.querySelectorAll<HTMLElement>('[data-vista]').forEach(b=>b.addEventListener('click',()=>{
-      vista=b.dataset.vista as typeof vista; conversaAberta=false;render();
+      limparAnexos();vista=b.dataset.vista as typeof vista; conversaAberta=false;render();
     }));
     escopo.querySelectorAll<HTMLElement>('[data-filtro]').forEach(b=>b.addEventListener('click',()=>{filtro=b.dataset.filtro as typeof filtro;render(true);}));
     escopo.querySelectorAll<HTMLElement>('[data-conversa]').forEach(b=>b.addEventListener('click',()=>abrirConversa(b.dataset.conversa!)));
@@ -514,7 +676,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const campoTxt=app.querySelector<HTMLTextAreaElement>('#c52-texto');
     const ajustar=()=>{if(campoTxt)ajustarCampo(campoTxt);};
     campoTxt?.addEventListener('input',()=>{rascunhos.set(conversaId,campoTxt.value);ajustar();}); ajustar();
-    campoTxt?.addEventListener('focus',()=>{if(emojiAberto)alternarEmoji(false);agendarViewport();});
+    campoTxt?.addEventListener('focus',()=>{if(emojiAberto)alternarEmoji(false);if(anexosAbertos)alternarAnexos(false);agendarViewport();});
     campoTxt?.addEventListener('blur',agendarViewport);
     app.querySelector('.c52-enviar')?.addEventListener('mousedown',e=>{if(document.activeElement===campoTxt)e.preventDefault();});
     campoTxt?.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();void enviar(campoTxt.value);}});
@@ -527,15 +689,19 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       campo.setRangeText(emoji,inicio,fim,'end');
       campo.dispatchEvent(new Event('input'));
     }));
+    app.querySelector<HTMLAudioElement>('.c52-previa-audio audio')?.addEventListener('loadedmetadata',e=>{
+      const audio=e.currentTarget as HTMLAudioElement;
+      if(Number.isFinite(audio.duration)&&audio.duration>0)anexoAudioDuracao=Math.round(audio.duration);
+    });
     const fotoEl = app.querySelector<HTMLInputElement>('#c52-foto');
     fotoEl?.addEventListener('change', async () => {
       const f = fotoEl.files?.[0]; if (!f) return;
-      const destino=conversaId; const url=await lerArquivo(f); if(!ativo()||destino!==conversaId||!url)return; anexoFoto=url; render(true);
+      const destino=conversaId; const url=await lerArquivo(f); if(!estaNaConversa(destino)||!url)return; anexoFoto=url; anexosAbertos=false;render(true);
     });
     const audioEl = app.querySelector<HTMLInputElement>('#c52-audio-file');
     audioEl?.addEventListener('change', async () => {
       const f = audioEl.files?.[0]; if (!f) return;
-      const destino=conversaId; const url=await lerArquivo(f); if(!ativo()||destino!==conversaId||!url)return; anexoAudio=url; render(true);
+      const destino=conversaId; const url=await lerArquivo(f); if(!estaNaConversa(destino)||gravacao!=='idle'||!url)return; if(!prepararAnexoAudio(url)){mostrarToast('Formato de áudio inválido.');return;}anexosAbertos=false;render(true);
     });
     const perfilFoto = app.querySelector<HTMLInputElement>('#c52-perfil-foto');
     perfilFoto?.addEventListener('change', async () => {
@@ -569,20 +735,17 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   function ligarMensagens(escopo: ParentNode) {
     escopo.querySelectorAll<HTMLButtonElement>('[data-audio-play]').forEach(btn=>{
       const audio=btn.parentElement?.querySelector('audio');
-      const dados=estado.mensagens.find(m=>m.id===audio?.dataset.audioId)?.audio;
+      const mensagem=estado.mensagens.find(m=>m.id===audio?.dataset.audioId);
+      const dados=mensagem?.audio;
       if(audio && dados) {
-        const partes=/^data:(audio\/[a-z0-9.+-]+);base64,(.*)$/i.exec(dados);
-        if(partes) try {
-          const bytes=Uint8Array.from(atob(partes[2]), c=>c.charCodeAt(0));
-          const url=URL.createObjectURL(new Blob([bytes],{type:partes[1]}));
-          urlsAudio.add(url);audio.src=url;
-        } catch { /* anexo inválido */ }
+        const blob=decodificarAudio(dados);
+        if(blob){const url=URL.createObjectURL(blob);urlsAudio.add(url);audio.src=url;}
       }
       const tempo=btn.parentElement?.querySelector('.c52-audio-tempo');
       const fmt=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
       audio?.addEventListener('loadedmetadata',()=>{if(tempo&&isFinite(audio.duration))tempo.textContent=fmt(audio.duration);});
       audio?.addEventListener('timeupdate',()=>{if(tempo)tempo.textContent=fmt(audio.currentTime);
-        const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const frac=audio.duration?audio.currentTime/audio.duration:0;
+        const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const duracao=Number.isFinite(audio.duration)?audio.duration:(mensagem?.duracaoAudio??0);const frac=duracao?audio.currentTime/duracao:0;
         barras?.forEach((bar,i)=>bar.classList.toggle('tocada',i/barras.length<=frac));});
       audio?.addEventListener('ended',()=>{btn.textContent='▶';}); audio?.addEventListener('pause',()=>{btn.textContent='▶';});
       btn.addEventListener('click',()=>{if(!audio)return;
@@ -595,14 +758,21 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   async function acao(b: HTMLElement) {
     const tipo = b.dataset.acao; const id = b.dataset.id ?? '';
     if (tipo === 'voltar') { encerrado=true; pararViewport(); ctx.voltar(); }
-    else if (tipo === 'abrir-drawer') { conversaAberta=false; render(true); }
-    else if (tipo === 'fechar-drawer') { conversaAberta=false; render(true); }
+    else if (tipo === 'abrir-drawer') { limparAnexos();conversaAberta=false; render(true); }
+    else if (tipo === 'fechar-drawer') { limparAnexos();conversaAberta=false; render(true); }
     else if (tipo === 'regras') sheetRegras();
     else if (tipo === 'emoji') { alternarEmoji(!emojiAberto); }
     else if (tipo === 'pular-perfil') { vista = 'chat'; render(); }
-    else if (tipo === 'entrar-empresa') { vista = 'perfil'; conversaAberta=false; mostrarToast('Informe o código da empresa no perfil. O admin aprova a entrada.'); }
+    else if (tipo === 'entrar-empresa') { limparAnexos();vista = 'perfil'; conversaAberta=false; mostrarToast('Informe o código da empresa no perfil. O admin aprova a entrada.'); }
     else if (tipo === 'dm') { abrirConversa(`dm:${id}`); }
-    else if (tipo === 'remover-anexo') { anexoFoto = ''; anexoAudio = ''; render(true); }
+    else if (tipo === 'anexos') { alternarAnexos(!anexosAbertos); }
+    else if (tipo === 'arquivo-foto') { alternarAnexos(false);app.querySelector<HTMLInputElement>('#c52-foto')?.click(); }
+    else if (tipo === 'arquivo-audio') { alternarAnexos(false);app.querySelector<HTMLInputElement>('#c52-audio-file')?.click(); }
+    else if (tipo === 'microfone') { if(gravacao==='recording')finalizarGravacao();else await iniciarGravacao(); }
+    else if (tipo === 'finalizar-gravacao') { finalizarGravacao(); }
+    else if (tipo === 'cancelar-gravacao') { cancelarCaptura();render(true); }
+    else if (tipo === 'remover-foto') { anexoFoto='';render(true); }
+    else if (tipo === 'remover-audio') { anexoAudio='';limparPreviaAudio();render(true); }
     else if (tipo === 'apagar-msg') { estado.mensagens = estado.mensagens.filter((m) => m.id !== id); salvar(); render(true); }
     else if (tipo === 'denunciar-msg') {
       const m = estado.mensagens.find((x) => x.id === id);

@@ -352,3 +352,29 @@ html.c52-scroll-lock,html.c52-scroll-lock body{overflow:hidden;overscroll-behavi
 }
 /* Não permitir que o foco do teclado faça scroll programático no contêiner. */
 @supports(overflow:clip){.c52,.c52 .c52-corpo,.c52 .c52-main,.c52 .c52-chat{overflow:clip}}
+
+/* v56 — controles são botões reais, com centro e área de toque idênticos.
+   O estilo global de label (margin-bottom:18px) desalinhava + e áudio. */
+.c52 .c52-composer{display:grid;grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;align-items:center;gap:4px;padding:8px 10px max(8px,env(safe-area-inset-bottom))}
+.c52 .c52-composer>button{width:44px;height:44px;min-width:0;min-height:0;display:grid;place-items:center;align-self:center;margin:0;padding:0;line-height:1;box-sizing:border-box;border:0;flex:none;touch-action:manipulation}
+.c52 .c52-composer>button>svg{display:block;width:23px;height:23px;flex:none;margin:0}
+.c52 .c52-composer>.c52-enviar{background:linear-gradient(112deg,#6540c0,#9072dc);color:#fff;border-radius:50%}
+.c52 .c52-composer>.c52-enviar svg{width:22px;height:22px}
+.c52 .c52-composer>.c52-campo{width:100%;margin:0;min-height:44px;align-self:center}
+.c52 .c52-composer>input[hidden]{display:none!important}
+.c52 .c52-composer>button:disabled{opacity:.45;cursor:default}
+.c52 .c52-composer>.c52-microfone.gravando{animation:none;background:#fee2e2;color:#b91c1c;border-radius:50%}
+.c52 .c52-anexos-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;margin:4px 12px;background:var(--cartao);border:1px solid var(--linha);border-radius:16px;flex:none}
+.c52 .c52-anexos-menu[hidden]{display:none!important}
+.c52 .c52-anexos-menu button{display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--lav);color:var(--roxo);border-radius:12px;min-height:44px;font-size:13px;font-weight:650;padding:8px}
+.c52 .c52-gravacao,.c52 .c52-previa-audio{flex:none;display:flex;align-items:center;gap:10px;margin:5px 10px;padding:9px 12px;background:var(--cartao);border:1px solid var(--linha);border-radius:15px}
+.c52 .c52-gravacao>div,.c52 .c52-previa-audio>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.c52 .c52-gravacao strong,.c52 .c52-previa-audio strong{font-size:13px}
+.c52 .c52-gravacao #c52-rec-tempo{font-size:13px;font-variant-numeric:tabular-nums;color:var(--suave)}
+.c52 .c52-rec-dot{width:9px;height:9px;border-radius:50%;background:#dc2626;flex:none}
+.c52 .c52-gravacao button,.c52 .c52-anexo>button{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--lav2);color:var(--roxo)}
+.c52 .c52-gravacao .c52-stop-rec{background:#b91c1c;color:white}
+.c52 .c52-previa-audio audio{display:block;width:100%;max-width:100%;height:42px}
+.c52 .c52-anexo span{font-size:13px}
+@media(max-width:430px){.c52 .c52-composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 44px;padding-inline:6px;gap:3px}.c52 .c52-composer>button{width:40px;height:44px}.c52 .c52-composer>.c52-enviar{width:44px;height:44px}}
+@media(max-width:360px){.c52 .c52-composer{grid-template-columns:36px 36px minmax(0,1fr) 36px 40px;gap:2px}.c52 .c52-composer>button{width:36px}.c52 .c52-composer>.c52-enviar{width:40px;height:40px}.c52 .c52-composer>button>svg{width:21px;height:21px}}
