@@ -12,7 +12,7 @@
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
 export const VERSAO_TEMPO = 'tempo-v44-identidade-app';
-const VERSAO_TEMPO_PREMIUM = 'tempo-v60-preview';
+const VERSAO_TEMPO_PREMIUM = 'tempo-v61-preview';
 let previewPremium = false;
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
@@ -625,47 +625,73 @@ function fonteReserva(pacote:PacoteTempo):boolean{
   return pacote.fonte==='met.no'||(!pacote.fonte&&!pacote.agora&&!pacote.horas.length);
 }
 function climaPremium(clima:Clima,noite=false):string{
-  if(!noite||!['sol','sol-nuvem'].includes(clima))return iconeTempo(clima);
-  return `<svg class="tempo-icone wx-v60-lua" viewBox="0 0 68 76" aria-hidden="true">
-    <path d="M44 9a23 23 0 1 0 15 36A25 25 0 0 1 44 9Z" fill="#fff1bd" stroke="#ffdb8a" stroke-width="1.2"/>
-    <path d="M54 12v9m-4.5-4.5h9M61 27v5m-2.5-2.5h5" stroke="#fff2bb" stroke-width="1.6" stroke-linecap="round"/>
-    ${clima==='sol-nuvem'?'<path d="M14 57a9 9 0 0 1 5-16 13 13 0 0 1 25-1 9 9 0 0 1 4 17Z" fill="#d8e8ec" stroke="#b9d5db" stroke-width="1.5"/>':''}
-  </svg>`;
+  const sol='<circle cx="32" cy="29" r="12" class="wx-ico-sun"/><path d="M32 7v6m0 32v6M10 29h6m32 0h6M16 13l4 4m24 24 4 4m0-32-4 4M20 41l-4 4" class="wx-ico-rays"/>';
+  const lua='<path d="M38 11a19 19 0 1 0 16 28A20 20 0 0 1 38 11Z" class="wx-ico-moon"/><path d="M51 11v8m-4-4h8" class="wx-ico-rays"/>';
+  const cloud='<path d="M14 44a10 10 0 0 1 9-10 16 16 0 0 1 30 3 9 9 0 0 1-2 18H16a11 11 0 0 1-2-21" class="wx-ico-cloud"/>';
+  const rain='<path d="m22 60-3 6m15-6-3 6m15-6-3 6" class="wx-ico-rain"/>';
+  const fog='<path d="M14 59h38M20 65h26" class="wx-ico-rain"/>';
+  const bolt='<path d="m36 53-9 9h8l-3 9 13-14h-8l4-4" class="wx-ico-bolt"/>';
+  const celestial=noite?lua:sol;
+  return `<svg class="wx-v61-weather-icon" viewBox="0 0 68 76" fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${clima==='sol'?celestial:clima==='sol-nuvem'?'<g transform="translate(-3 -9) scale(.82)">'+celestial+'</g>'+cloud:clima==='nuvem'?cloud:clima==='chuva'?cloud+rain:clima==='tempestade'?cloud+bolt:cloud+fog}</svg>`;
 }
 const wxData=(iso:string,opcoes:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('pt-BR',{...opcoes,timeZone:'America/Sao_Paulo'}).format(new Date(iso+'T12:00:00-03:00'));
 const wxNumero=(n:number)=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(n);
 const wxCondicao=(c:Clima)=>c==='sol'?'Céu limpo':ROTULO[c].charAt(0).toUpperCase()+ROTULO[c].slice(1);
 const wxLimite=(n:number)=>Math.max(0,Math.min(100,n));
 
+function solarPremium(dia:DiaTempo,atual:Agora|undefined):string {
+  const nascer=minutosDe(dia.nascer),por=minutosDe(dia.por);
+  if(nascer==null||por==null||por<=nascer||!dia.nascer||!dia.por)return '';
+  const duracao=por-nascer, hora=minutosDe(atual?.quando);
+  const fmt=(n:number)=>Math.floor(n/60)+'h '+String(n%60).padStart(2,'0')+'min';
+  const x=(min:number)=>12+296*wxLimite(min/1440*100)/100;
+  const x1=x(nascer),x2=x(por),mid=(x1+x2)/2;
+  const base=95,amp=65,sy=(progresso:number)=>base-4*amp*progresso*(1-progresso);
+  const path=`M${x1.toFixed(2)} ${base} Q${mid.toFixed(2)} ${base-2*amp} ${x2.toFixed(2)} ${base}`;
+  const cx=hora!=null?x(hora):null;
+  const cy=hora!=null&&hora>=nascer&&hora<=por?sy((hora-nascer)/duracao):base;
+  const luzRestante=hora!=null&&hora>=nascer&&hora<=por?fmt(por-hora)+' de luz restante':hora!=null&&hora<nascer?'Antes do nascer do sol':hora!=null?'Após o pôr do sol':'Horários previstos';
+  return `<article class="wx-v60-solar wx-v61-solar">
+    <div class="wx-v60-solar-titulo"><div><h3>Ciclo solar</h3><small>${luzRestante}</small></div><div class="wx-v61-solar-duration"><strong>${fmt(duracao)}</strong><small>luz do dia</small></div></div>
+    <div class="wx-v61-solar-graph"><svg viewBox="0 0 320 122" role="img" aria-label="Janela de luz entre ${dia.nascer} e ${dia.por}${atual?.quando?', observação às '+atual.quando:''}. Curva ilustrativa.">
+      <defs>
+        <linearGradient id="wx61-solar-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffc16c" stop-opacity=".49"/><stop offset="1" stop-color="#f7ae58" stop-opacity=".025"/></linearGradient>
+        <linearGradient id="wx61-solar-line"><stop stop-color="#ffac68"/><stop offset=".5" stop-color="#fff0be"/><stop offset="1" stop-color="#ff9d68"/></linearGradient>
+      </defs>
+      ${[0,360,720,1080,1440].map(h=>`<line x1="${x(h)}" y1="10" x2="${x(h)}" y2="${base}" stroke="#c5dbe0" stroke-opacity=".14" stroke-dasharray="2 5"/>`).join('')}
+      <path d="${path} L${x1.toFixed(2)} ${base} Z" fill="url(#wx61-solar-fill)"/>
+      <path d="M12 ${base} H308" stroke="#bbd1d8" stroke-opacity=".45" stroke-width="1"/>
+      <path d="${path}" fill="none" stroke="url(#wx61-solar-line)" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="${x1}" cy="${base}" r="3.5" fill="#f5b371"/><circle cx="${x2}" cy="${base}" r="3.5" fill="#f5b371"/>
+      ${cx!=null?`<path d="M${cx.toFixed(2)} 7 V${base}" stroke="#f9edd3" stroke-opacity=".45" stroke-dasharray="3 4"/><circle cx="${cx}" cy="${cy}" r="10" fill="#ffd187" fill-opacity=".17"/><circle cx="${cx}" cy="${cy}" r="5.5" fill="#fff0bd" stroke="#f4b562" stroke-width="1.5"/>`:''}
+      ${[0,360,720,1080,1440].map(h=>`<text x="${x(h)}" y="114" text-anchor="${h===0?'start':h===1440?'end':'middle'}" fill="#b5cad0" font-size="10" font-family="system-ui,sans-serif">${String(h/60).padStart(2,'0')}h</text>`).join('')}
+    </svg></div>
+    ${atual?.quando?`<div class="wx-v61-solar-observacao"><i></i> Posição ilustrativa às ${atual.quando}</div>`:''}
+    <div class="wx-v60-solar-horas"><div>${ICONE_METRICA.nascer}<span><small>Nascer do sol</small><strong>${dia.nascer}</strong></span></div><div>${ICONE_METRICA.por}<span><small>Pôr do sol</small><strong>${dia.por}</strong></span></div></div>
+  </article>`;
+}
 function metricasPremium(dia:DiaTempo,pacote:PacoteTempo,isoHoje:string):string{
   const hoje=dia.iso===isoHoje;
   const atual=hoje?pacote.agora:undefined;
   const reserva=fonteReserva(pacote);
   const card=(icone:string,rotulo:string,valor:string,extra='',barra?:number)=>
-    `<article class="wx-v60-metrica"><div class="wx-v60-metrica-topo">${ICONE_METRICA[icone]}<span>${rotulo}</span></div>
+    `<article class="wx-v60-metrica wx-v61-metrica-${icone}"><div class="wx-v60-metrica-topo">${ICONE_METRICA[icone]}<span>${rotulo}</span></div>
     <strong>${valor}</strong>${extra?`<small>${extra}</small>`:''}
     ${barra!=null?`<div class="wx-v60-medidor" aria-hidden="true"><i style="width:${wxLimite(barra)}%"></i></div>`:''}</article>`;
-  const nascer=minutosDe(dia.nascer),por=minutosDe(dia.por);
-  const duracao=nascer!=null&&por!=null&&por>=nascer?por-nascer:null;
-  const minutoAtual=minutosDe(atual?.quando);
-  const progresso=duracao&&nascer!=null&&minutoAtual!=null&&minutoAtual>=nascer&&minutoAtual<=nascer+duracao?(minutoAtual-nascer)/duracao:null;
   const descricao=hoje?(atual?'Condições atuais e previsão de hoje':'Previsão do dia'):'Previsão para '+wxData(dia.iso,{day:'numeric',month:'long'});
   return `<header class="wx-v60-sectionhead"><div><h2>Detalhes do tempo</h2><p>${descricao}</p></div><span class="wx-v60-date-chip">${hoje?'Hoje':wxData(dia.iso,{day:'2-digit',month:'2-digit'})}</span></header>
   <div class="wx-v60-metrics">
     ${card('termo','Mín. / Máx.',dia.min+'° / '+dia.max+'°')}
-    ${atual?card('termo','Sensação térmica',atual.sensacao+'°C'):''}
+    ${atual?card('termo','Sensação térmica',atual.sensacao+'°C','Temperatura percebida'):''}
     ${atual?.umidade!=null?card('gota','Umidade',atual.umidade+'%','Umidade relativa',atual.umidade):''}
     ${!reserva?card('chuva','Chance de chuva',dia.chuva+'%','Probabilidade máxima do dia',dia.chuva):''}
     ${!reserva&&dia.chuvaMm!=null?card('chuva','Precipitação',wxNumero(dia.chuvaMm)+' mm','Volume previsto no dia'):''}
     ${atual?.vento!=null?card('vento','Vento',atual.vento+' km/h',atual.ventoDir!=null?'De '+pontoCardeal(atual.ventoDir):'Velocidade atual'):dia.ventoMax!=null?card('vento','Vento máximo',dia.ventoMax+' km/h','Previsto no dia'):''}
     ${dia.uv!=null?card('uv','Índice UV',wxNumero(dia.uv),rotuloUV(dia.uv),dia.uv/11*100):''}
-    ${atual?.pressao!=null?card('pressao','Pressão',atual.pressao+' hPa'):''}
-    ${hoje&&pacote.visibilidadeKm!=null?card('olho','Visibilidade',wxNumero(pacote.visibilidadeKm)+' km'):''}
+    ${atual?.pressao!=null?card('pressao','Pressão',atual.pressao+' hPa','Pressão ao nível do mar'):''}
+    ${hoje&&pacote.visibilidadeKm!=null?card('olho','Visibilidade',wxNumero(pacote.visibilidadeKm)+' km','Distância estimada'):''}
   </div>
-  ${dia.nascer&&dia.por?`<article class="wx-v60-solar"><div class="wx-v60-solar-titulo"><h3>Ciclo solar</h3>${duracao!=null?`<small>${Math.floor(duracao/60)}h ${duracao%60}min de luz</small>`:''}</div>
-    <div class="wx-v60-solar-arco" aria-hidden="true"><span></span>${progresso!=null?`<i style="left:calc(${8+progresso*84}% - 6px);top:${37-Math.sin(Math.PI*progresso)*36}px"></i>`:''}</div>
-    <div class="wx-v60-solar-horas"><div>${ICONE_METRICA.nascer}<span><small>Nascer do sol</small><strong>${dia.nascer}</strong></span></div><div>${ICONE_METRICA.por}<span><small>Pôr do sol</small><strong>${dia.por}</strong></span></div></div>
-  </article>`:''}
+  ${solarPremium(dia,atual)}
   ${reserva?'<p class="wx-v60-note">A fonte alternativa não fornece todas as métricas. Mostramos somente os dados disponíveis.</p>':''}`;
 }
 
@@ -682,10 +708,12 @@ function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:Pac
   const horas=pacote.horas;
   const horaMin=horas.length?Math.min(...horas.map(h=>h.temp)):0,horaMax=horas.length?Math.max(...horas.map(h=>h.temp)):0;
   const horaAmp=Math.max(1,horaMax-horaMin);
+  const pontosHora=horas.map((h,i)=>[(i+.5)*64,54-(h.temp-horaMin)/horaAmp*40]);
+  const linhaHora=pontosHora.map(([x,y],i)=>`${i?'L':'M'}${x} ${y.toFixed(2)}`).join(' ');
   const hojeData=wxData(dia.iso,{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase());
   const alertas=alertasDoTempo(dia,pacote,agora?.sensacao??dia.max);
   return `<div class="wx-pagina wx-premium" data-wx-pagina data-versao="${VERSAO_TEMPO_PREMIUM}">
-    <main class="wx-painel wx-v60-panel" aria-label="Clima e Tempo em ${esc(cidade.nome)}">
+    <main class="wx-painel wx-v60-panel wx-v61-panel" aria-label="Clima e Tempo em ${esc(cidade.nome)}">
       <header class="wx-v60-header">
         <button type="button" class="wx-v60-icon-btn" data-wx-voltar aria-label="Voltar ao calendário">${wxIcon('back')}</button>
         <div class="wx-v60-header-title"><h1>Clima &amp; Tempo</h1><button type="button" class="wx-v60-city-button" data-wx-cidade aria-label="Trocar cidade da previsão">${wxIcon('pin')}<span>${esc(cidade.nome)}${cidade.uf?' · '+esc(cidade.uf):''}</span>${wxIcon('chevron')}</button></div>
@@ -693,7 +721,7 @@ function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:Pac
       </header>
       <p class="wx-v60-refresh-status" data-wx-refresh-status role="status" hidden></p>
       <section class="wx-v60-hero wx-v60-${clima} wx-v60-${periodo}" aria-label="Resumo da previsão">
-        <div class="wx-v60-hero-top"><span>${agora?'Condições atuais':ehHoje?'Previsão de hoje':'Próxima previsão'}</span><span class="wx-v60-hero-date">${hojeData}</span></div>
+        <div class="wx-v61-hero-art" aria-hidden="true"></div><div class="wx-v60-hero-top"><span>${agora?'Condições atuais':ehHoje?'Previsão de hoje':'Próxima previsão'}</span><span class="wx-v60-hero-date">${hojeData}</span></div>
         <div class="wx-v60-hero-main"><div class="wx-v60-hero-info">
           <div class="wx-v60-hero-temp"><strong>${agora?agora.temp:dia.max}</strong><span>°C</span></div>
           <h2>${wxCondicao(clima)}</h2><p>${agora?'Sensação de '+agora.sensacao+'°C':'Máxima prevista do dia'}</p>
@@ -710,14 +738,18 @@ function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:Pac
         <div class="wx-v60-col">
           ${horas.length?`<section class="wx-v60-card" aria-label="Previsão horária">
             <header class="wx-v60-sectionhead"><div><h2>Próximas horas</h2><p>Temperatura e chance de chuva</p></div><span class="wx-v60-range">${horas.length} h</span></header>
-            <div class="wx-v60-hours" tabindex="0" aria-label="Deslize para ver a previsão por hora">${horas.map((h,i)=>{
+            <div class="wx-v60-hours" tabindex="0" aria-label="Deslize para ver a previsão por hora"><div class="wx-v61-hourtrack" style="--wx-count:${horas.length}"><div class="wx-v61-hour-row">${horas.map((h,i)=>{
               const d= h.iso?pacote.dias.find(d=>d.iso===h.iso!.slice(0,10)):dia;
               const minuto=minutosDe(h.iso?.slice(11,16)??(i===0?agora?.quando:h.rotulo));
               const nascer=minutosDe(d?.nascer),por=minutosDe(d?.por);
               const noite=minuto!=null&&nascer!=null&&por!=null?(minuto<nascer||minuto>=por):i===0&&periodo==='noite';
-              const altura=18+((h.temp-horaMin)/horaAmp)*42;
-              return `<div class="wx-v60-hour ${i===0?'wx-v60-hour-now':''}"><small>${h.iso?.slice(11,16)??(i===0&&agora?.quando?agora.quando.slice(0,2)+':00':h.rotulo==='Agora'?'Hora atual':h.rotulo)}</small><span class="wx-v60-hour-icon">${climaPremium(climaDe(h.codigo),noite)}</span><strong>${h.temp}°</strong><div class="wx-v60-hour-chart" aria-hidden="true"><i style="height:${altura}px"></i></div><span class="wx-v60-hour-rain">${wxIcon('rain')}${h.chuva}%</span></div>`;
+              return `<div class="wx-v60-hour ${i===0?'wx-v60-hour-now':''}"><small>${h.iso?.slice(11,16)??(i===0&&agora?.quando?agora.quando.slice(0,2)+':00':h.rotulo==='Agora'?'Hora atual':h.rotulo)}</small><span class="wx-v60-hour-icon">${climaPremium(climaDe(h.codigo),noite)}</span><strong>${h.temp}°</strong></div>`;
             }).join('')}</div>
+            <div class="wx-v61-hour-curve"><svg viewBox="0 0 ${horas.length*64} 64" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wx61-hour-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#45b5a3" stop-opacity=".26"/><stop offset="1" stop-color="#45b5a3" stop-opacity=".015"/></linearGradient></defs>
+            <path d="M0 20 H${horas.length*64} M0 44 H${horas.length*64}" stroke="currentColor" stroke-opacity=".12" stroke-dasharray="3 5" fill="none"/>
+            <path d="${linhaHora} L${pontosHora.at(-1)?.[0]??0} 64 H32 Z" fill="url(#wx61-hour-fill)"/>
+            <path d="${linhaHora}" stroke="#239d8c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/>${pontosHora.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#60c9b5" stroke="#177d70" stroke-width="1"/>`).join('')}</svg></div>
+            <div class="wx-v61-rain-row">${horas.map(h=>`<span class="wx-v60-hour-rain">${wxIcon('rain')}${h.chuva}%</span>`).join('')}</div></div></div>
           </section>`:''}
           <section class="wx-v60-card" aria-label="Previsão diária">
             <header class="wx-v60-sectionhead"><div><h2>Previsão diária</h2><p>${dias.length} dias disponíveis · Toque para ver detalhes</p></div></header>
@@ -726,7 +758,7 @@ function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:Pac
               const ativo=d.iso===selecionado.iso;
               return `<button type="button" class="wx-v60-day wx-dia${ativo?' selecionado':''}${i>=7?' wx-dia-extra':''}" data-wx-dia="${d.iso}" aria-pressed="${ativo}" ${i>=7&&!verMaisAberto?'hidden':''} aria-label="${wxData(d.iso,{weekday:'long',day:'numeric',month:'long'})}, ${wxCondicao(climaDe(d.codigo))}, mínima ${d.min}, máxima ${d.max}${reserva?'':', chuva '+d.chuva+'%'}">
                 <span class="wx-v60-day-date"><strong>${d.iso===isoHoje?'Hoje':wxData(d.iso,{weekday:'short'}).replace('.','')}</strong><small>${wxData(d.iso,{day:'2-digit',month:'2-digit'})}</small></span>
-                <span class="wx-v60-day-weather">${iconeTempo(climaDe(d.codigo))}</span>
+                <span class="wx-v60-day-weather">${climaPremium(climaDe(d.codigo))}</span>
                 <span class="wx-v60-day-rain">${!reserva?wxIcon('rain')+d.chuva+'%':'—'}</span>
                 <span class="wx-v60-day-temps"><span>${d.min}°</span><span class="wx-v60-temp-track" aria-hidden="true"><i style="left:${ini}%;width:${Math.max(2,Math.min(100-ini,larg))}%"></i></span><strong>${d.max}°</strong></span>
               </button>`;
@@ -737,11 +769,11 @@ function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:Pac
         <div class="wx-v60-col">
           <section class="wx-v60-card wx-v60-details" data-wx-metricas aria-label="Detalhes do dia selecionado">${metricasPremium(selecionado,pacote,isoHoje)}</section>
           <section class="wx-v60-card wx-v60-location"><header class="wx-v60-sectionhead"><div><h2>Localização</h2><p>${esc(cidade.nome)}${cidade.uf?' · '+esc(cidade.uf):''}</p></div><span class="wx-v60-location-icon">${wxIcon('pin')}</span></header>
-            ${acoesCartao(cidade)}
+            ${acoesCartao(cidade).replace(/📍 (atualizar minha localização|usar minha localização)/,(_,rotulo)=>wxIcon('pin')+' '+rotulo.charAt(0).toUpperCase()+rotulo.slice(1)).replace('>trocar cidade</button>','>Trocar cidade</button>')}
           </section>
         </div>
       </div>
-      <footer class="wx-v60-footer">Dados meteorológicos: ${reserva?'MET Norway (yr.no)':'Open-Meteo'}. Previsões podem variar; os avisos são informativos, não alertas oficiais.</footer>
+      <footer class="wx-v60-footer">Dados meteorológicos: ${reserva?'MET Norway (yr.no)':'Open-Meteo'}. Previsões podem variar; os avisos são informativos, não alertas oficiais. Imagens ilustrativas.</footer>
     </main>
   </div>`;
 }
