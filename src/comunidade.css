@@ -378,3 +378,28 @@ html.c52-scroll-lock,html.c52-scroll-lock body{overflow:hidden;overscroll-behavi
 .c52 .c52-anexo span{font-size:13px}
 @media(max-width:430px){.c52 .c52-composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 44px;padding-inline:6px;gap:3px}.c52 .c52-composer>button{width:40px;height:44px}.c52 .c52-composer>.c52-enviar{width:44px;height:44px}}
 @media(max-width:360px){.c52 .c52-composer{grid-template-columns:36px 36px minmax(0,1fr) 36px 40px;gap:2px}.c52 .c52-composer>button{width:36px}.c52 .c52-composer>.c52-enviar{width:40px;height:40px}.c52 .c52-composer>button>svg{width:21px;height:21px}}
+
+/* v57 — ação final alterna entre microfone e enviar. Durante o gesto,
+   o mesmo botão fica montado na mesma posição, preservando pointer capture. */
+.c52 .c52-composer{position:relative;grid-template-columns:44px 44px minmax(0,1fr) 44px;column-gap:5px}
+.c52 .c52-composer>.c52-mais{grid-column:1;grid-row:1}
+.c52 .c52-composer>[data-acao="emoji"]{grid-column:2;grid-row:1}
+.c52 .c52-composer>.c52-campo{grid-column:3;grid-row:1}
+.c52 .c52-composer>.c52-microfone,.c52 .c52-composer>.c52-enviar{grid-column:4;grid-row:1}
+.c52 .c52-composer>.c52-microfone{background:linear-gradient(112deg,#6540c0,#9072dc);color:#fff;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.c52 .c52-composer>button[hidden],.c52 .c52-rec-inline[hidden]{display:none!important}
+.c52 .c52-composer.c52-composer-recording>.c52-mais,.c52 .c52-composer.c52-composer-recording>[data-acao="emoji"],.c52 .c52-composer.c52-composer-recording>.c52-campo{visibility:hidden;pointer-events:none}
+.c52 .c52-rec-inline{grid-column:1/4;grid-row:1;align-self:center;z-index:1;display:flex;align-items:center;min-width:0;gap:8px;height:44px;overflow:hidden}
+.c52 .c52-rec-inline .c52-rec-cancel{display:grid;place-items:center;flex:none;width:38px;height:40px;padding:0;background:var(--lav);border:0;border-radius:50%;color:var(--suave)}
+.c52 .c52-rec-inline .c52-rec-dot{flex:none;width:8px;height:8px;background:#d14d5b;animation:c52-rec-pulse 1.4s ease-in-out infinite}
+@keyframes c52-rec-pulse{50%{opacity:.45}}
+.c52 .c52-rec-inline #c52-rec-tempo{flex:none;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.c52 .c52-rec-inline .c52-rec-hint{min-width:0;flex:1;font-size:12px;color:var(--suave);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.c52 .c52-composer>.c52-rec-lock{position:absolute;right:10px;bottom:calc(100% + 8px);width:44px;height:68px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:var(--cartao);color:var(--roxo);border:1px solid var(--linha);box-shadow:0 5px 15px #21134320;z-index:5;touch-action:manipulation}
+.c52 .c52-rec-lock span{font-size:15px;line-height:1}
+.c52 .c52-composer>.c52-microfone.gravando{background:#b54768;color:white;animation:none}
+.c52 .c52-composer>.c52-microfone.c52-mic-send{background:linear-gradient(112deg,#6540c0,#9072dc);color:#fff}
+.c52 .c52-composer.c52-composer-recording>.c52-campo{height:44px!important;max-height:44px!important;overflow:hidden!important}
+@media(max-width:430px){.c52 .c52-composer{grid-template-columns:40px 40px minmax(0,1fr) 44px;gap:3px}.c52 .c52-composer>.c52-microfone{width:44px;height:44px}.c52 .c52-composer>.c52-rec-lock{right:6px;width:44px}}
+@media(max-width:360px){.c52 .c52-composer{grid-template-columns:36px 36px minmax(0,1fr) 40px;gap:2px}.c52 .c52-composer>.c52-microfone{width:40px;height:40px}.c52 .c52-composer>.c52-rec-lock{width:40px}.c52 .c52-rec-inline{gap:6px}.c52 .c52-rec-inline .c52-rec-hint{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.c52 .c52-rec-inline .c52-rec-dot{animation:none}}
