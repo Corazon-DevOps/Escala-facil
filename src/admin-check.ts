@@ -16,12 +16,13 @@ export function emailEhAdmin(email: string | undefined): boolean {
 }
 
 /** Pergunta ao banco (RPC eh_admin) via proxy same-origin (fallback direto), sem getSession. */
-export async function verificarAdmin(session: Session): Promise<boolean> {
-  if (!supabase) return false;
+export async function verificarAdmin(session: Session, estrito = false): Promise<boolean> {
+  if (!supabase || (estrito && !session.access_token)) return false;
   const { data, error } = await restPainel<boolean>(
     CONFIG_REST, 'rpc/eh_admin', session.access_token || tokenSalvo(), 5_000,
     'admin: verificarAdmin', {},
   );
   if (!error && typeof data === 'boolean') return data;
-  return emailEhAdmin(session.user.email);
+  return !estrito && emailEhAdmin(session.user.email);
 }
+

@@ -1,3 +1,4 @@
+import { emailEhAdmin } from './admin-check';
 // Menu hambúrguer + sidebar profissional do Escala Fácil (v21).
 //
 // Hambúrguer no topo esquerdo (antes da marca); o Sair migrou para o
@@ -229,7 +230,7 @@ function sidebarHTML(): string {
       ${ctx.souAdmin ? `
         <p class="sidebar-secao">Gestão</p>
         ${itemHTML('admin', ICONES.painel, 'Painel do administrador', 'Turmas, mapa de cobertura e saldos')}
-        ${itemHTML('comunidade', ICONES.comunidade, 'Chat CLT', 'Chat dos colegas · só você vê por enquanto')}` : ''}
+        ${emailEhAdmin(ctx.email) ? itemHTML('comunidade', ICONES.comunidade, 'Chat CLT', 'Prévia privada do administrador') : ''}` : ''}
     </nav>
 
     <footer class="sidebar-rodape">
@@ -678,3 +679,4 @@ function abrirAjuda() {
   fundo.querySelector('.folha-fechar')?.addEventListener('click', fechar);
   fundo.querySelector('[data-fechar]')?.addEventListener('click', fechar);
 }
+

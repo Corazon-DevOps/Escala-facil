@@ -718,12 +718,14 @@ async function abrirAdmin(session: Session) {
 // enquanto — para os demais usuários nada muda. O módulo entra por
 // import dinâmico: quem não abre não baixa nada.
 async function abrirComunidade(session: Session) {
-  if (!souAdmin) {
+  if (!souAdmin || !emailEhAdmin(session.user.email) || !(await verificarAdmin(session, true))) {
+    if (sessaoAtual?.user.id !== session.user.id) return;
     history.replaceState(null, '', location.pathname);
     if (escalaAtual) telaResultado(session, escalaAtual);
     else telaOnboarding(session);
     return;
   }
+  if (sessaoAtual?.user.id !== session.user.id || location.hash !== '#comunidade') return;
   atualizarMenu(session, 'comunidade');
   let telaComunidade: typeof import('./comunidade').telaComunidade;
   try {
@@ -732,6 +734,7 @@ async function abrirComunidade(session: Session) {
     mostrarDesconectado();
     return;
   }
+  if (sessaoAtual?.user.id !== session.user.id || location.hash !== '#comunidade') return;
   await telaComunidade(app, {
     session,
     nome: nomeDaSessao(session, escalaAtual) || escalaAtual?.nome || 'Geovane',
@@ -1730,3 +1733,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
   });
 }
+
