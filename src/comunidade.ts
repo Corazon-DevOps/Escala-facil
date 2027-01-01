@@ -8,7 +8,7 @@ import './comunidade.css';
 import type { Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v58';
+export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v59';
 
 export interface ContextoComunidade {
   session: Session;
@@ -179,6 +179,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   let vista: 'chat' | 'pessoas' | 'perfil' | 'moderacao' = 'chat';
   let conversaAberta = false;
+  let scrollLista = 0;
   let filtro: 'todos' | 'diretos' | 'grupos' = 'todos';
   const rascunhos = new Map<string, string>();
   let conversaId = SERVIDORES[0].canais[0].id;
@@ -431,6 +432,10 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     play: icon('<path d="M8 5.5 19 12 8 18.5Z" fill="currentColor" stroke="none"/>'),
     pause: icon('<rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>'),
     stop: icon('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>'),
+    camera: icon('<path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/>'),
+    pin: icon('<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'),
+    work: icon('<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M9 7V4h6v3M3 13h18m-11 0v2h4v-2"/>'),
+    check: icon('<path d="m5 12 4 4L19 6"/>'),
     image: icon('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
     fileaudio: icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M10 16v-3l5-1v4"/><circle cx="9" cy="16" r="1"/><circle cx="14" cy="16" r="1"/>'),
     cancel: icon('<path d="m6 6 12 12M18 6 6 18"/>'),
@@ -447,7 +452,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       .sort((a,b)=>(ultimaMsg(b.id)?.ts??0)-(ultimaMsg(a.id)?.ts??0));
     const saudacao = Number(new Intl.DateTimeFormat('pt-BR',{hour:'numeric',hourCycle:'h23',timeZone:'America/Sao_Paulo'}).format(new Date()));
     return `<aside class="c52-drawer" aria-label="Conversas">
-      <div class="c52-lista-topo"><div><span class="c52-kicker">CHAT CLT · PRÉVIA</span><h1>${saudacao<12?'Bom dia':saudacao<18?'Boa tarde':'Boa noite'}, ${esc((estado.perfil.nome||ctx.nome).split(' ')[0])}</h1></div>
+      <div class="c52-lista-topo"><div><h1>${saudacao<12?'Bom dia':saudacao<18?'Boa tarde':'Boa noite'}, ${esc((estado.perfil.nome||ctx.nome).split(' ')[0])}</h1></div>
       <button type="button" class="c52-icone-btn" data-vista="perfil" aria-label="Meu perfil">${avatarHTML(estado.perfil.nome,estado.perfil.foto)}</button></div>
       <label class="c52-busca-conv">${icons.search}<input id="c52-busca-conv" type="search" placeholder="Buscar conversas" value="${esc(buscaConv)}"></label>
       <div class="c52-contacts"><div class="c52-heading"><h2>Colegas</h2><button type="button" data-vista="pessoas">Ver todos</button></div>
@@ -539,22 +544,45 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
 
   function vistaPerfilHTML(): string {
     const pf = estado.perfil;
-    return `<section class="c52-pagina"><h2>Seu perfil</h2>
-      <p class="c52-sub">Como no WhatsApp: foto, nome e status. Empresa e cidade identificam de onde você é no chat.</p>
-      <form id="c52-perfil-form" class="c52-form">
-        <div class="c52-perfil-foto">${avatarHTML(pf.nome || ctx.nome, pf.foto, pf.presenca, 'grande')}
-          <label class="c52-btn-sec">Trocar foto<input type="file" accept="image/*" id="c52-perfil-foto" hidden></label></div>
-        <label>Nome<input name="nome" required maxlength="60" value="${esc(pf.nome)}" placeholder="Seu nome"></label>
-        <label>Status (texto curto)<input name="status" maxlength="80" value="${esc(pf.status)}" placeholder="Ex.: Turno B · folga no sábado"></label>
-        <label>Empresa<input name="empresa" required maxlength="80" value="${esc(pf.empresa)}" placeholder="Ex.: Logística Serra"></label>
-        <div class="c52-dupla"><label>Cidade<input name="cidade" required maxlength="60" value="${esc(pf.cidade)}" placeholder="Nova Iguaçu"></label>
-        <label>UF<input name="uf" required maxlength="2" value="${esc(pf.uf)}" placeholder="RJ"></label></div>
-        <label>Código da empresa (convite)<input name="codigo" maxlength="40" value="${esc(pf.codigoEmpresa)}" placeholder="Ex.: SERRA-2026"></label>
-        <p class="c52-nota">Entrada na empresa: código/convite + aprovação do admin da empresa na fila de moderação.</p>
-        <label class="c52-check"><input type="checkbox" name="presenca" ${pf.presenca === 'online' ? 'checked' : ''}> Mostrar online (desmarcado = ausente)</label>
-        <label class="c52-check"><input type="checkbox" name="recibo" ${pf.reciboLeitura ? 'checked' : ''}> Confirmação de leitura (✓✓)</label>
-        <button type="submit" class="c52-btn largo">Salvar perfil</button>
-        ${!pf.configurado ? '<button type="button" class="c52-btn-sec largo" data-acao="pular-perfil">Ver o chat primeiro</button>' : ''}
+    const local = [pf.cidade,pf.uf].filter(Boolean).join(' / ');
+    return `<section class="c52-pagina c52-perfil-page" aria-label="Meu perfil">
+      <form id="c52-perfil-form" class="c52-form c52-perfil-form">
+        <div class="c52-perfil-hero">
+          <div class="c52-perfil-capa"><h2>Meu perfil</h2></div>
+          <div class="c52-perfil-identidade">
+            <div class="c52-perfil-foto">${avatarHTML(pf.nome || ctx.nome, pf.foto, pf.presenca, 'grande')}
+              <label class="c52-perfil-camera" title="Alterar foto" aria-label="Alterar foto">${icons.camera}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" id="c52-perfil-foto" aria-label="Alterar foto de perfil"></label>
+            </div>
+            <h3 id="c52-perfil-nome">${esc(pf.nome || ctx.nome)}</h3>
+            <span class="c52-perfil-presenca" id="c52-perfil-presenca" data-online="${pf.presenca==='online'}"><i></i><span>${pf.presenca==='online'?'Online':'Ausente'}</span></span>
+            <p id="c52-perfil-status" ${pf.status?'':'hidden'}>${esc(pf.status)}</p>
+            <div class="c52-perfil-meta" id="c52-perfil-meta" ${pf.empresa||local?'':'hidden'}>
+              <span id="c52-perfil-empresa" ${pf.empresa?'':'hidden'}>${icons.work}<span>${esc(pf.empresa)}</span></span>
+              <span id="c52-perfil-local" ${local?'':'hidden'}>${icons.pin}<span>${esc(local)}</span></span>
+            </div>
+            <p class="c52-perfil-erro" id="c52-perfil-erro" role="status" hidden></p>
+          </div>
+        </div>
+        <section class="c52-perfil-card" aria-labelledby="c52-identidade-title">
+          <div class="c52-perfil-secao"><span>${icons.profile}</span><h3 id="c52-identidade-title">Informações pessoais</h3></div>
+          <label>Nome completo<input name="nome" required maxlength="60" autocomplete="name" value="${esc(pf.nome)}" placeholder="Seu nome"></label>
+          <label>Status<input name="status" maxlength="80" value="${esc(pf.status)}" placeholder="Ex.: Turno B · folga no sábado"></label>
+        </section>
+        <section class="c52-perfil-card" aria-labelledby="c52-trabalho-title">
+          <div class="c52-perfil-secao"><span>${icons.work}</span><h3 id="c52-trabalho-title">Empresa e localização</h3></div>
+          <label>Empresa<input name="empresa" required maxlength="80" autocomplete="organization" value="${esc(pf.empresa)}" placeholder="Ex.: Logística Serra"></label>
+          <div class="c52-dupla"><label>Cidade<input name="cidade" required maxlength="60" autocomplete="address-level2" value="${esc(pf.cidade)}" placeholder="Nova Iguaçu"></label>
+          <label>UF<input name="uf" required maxlength="2" autocomplete="address-level1" value="${esc(pf.uf)}" placeholder="RJ"></label></div>
+          <label>Código da empresa<input name="codigo" maxlength="40" value="${esc(pf.codigoEmpresa)}" placeholder="Ex.: SERRA-2026"></label>
+          <p class="c52-nota">O convite precisa da aprovação do administrador da empresa.</p>
+        </section>
+        <section class="c52-perfil-card c52-privacidade" aria-labelledby="c52-privacidade-title">
+          <div class="c52-perfil-secao"><span>${icons.shield}</span><h3 id="c52-privacidade-title">Privacidade</h3></div>
+          <label class="c52-perfil-opcao"><span><strong>Mostrar online</strong><small>Exibir sua disponibilidade aos colegas.</small></span><input type="checkbox" role="switch" name="presenca" ${pf.presenca === 'online' ? 'checked' : ''}></label>
+          <label class="c52-perfil-opcao"><span><strong>Confirmação de leitura</strong><small>Mostrar quando você leu uma mensagem.</small></span><input type="checkbox" role="switch" name="recibo" ${pf.reciboLeitura ? 'checked' : ''}></label>
+        </section>
+        <div class="c52-perfil-acoes"><button type="submit" class="c52-btn largo">${icons.check} Salvar perfil</button>
+        ${!pf.configurado ? '<button type="button" class="c52-btn-sec largo" data-acao="pular-perfil">Ver o chat primeiro</button>' : ''}</div>
       </form></section>`;
   }
 
@@ -576,6 +604,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
   }
 
   function render(manterScroll = false) {
+    const telaAntiga = app.querySelector<HTMLElement>('.c52-screen');
+    const paginaAntiga = app.querySelector<HTMLElement>('.c52-pagina');
+    const scrollPagina = telaAntiga?.scrollTop || paginaAntiga?.scrollTop || 0;
+    const mesmaVista = root?.dataset.vistaAtual === vista;
+    if (root?.classList.contains('c52-list-open')) {
+      scrollLista = telaAntiga?.scrollTop || app.querySelector<HTMLElement>('.c52-drawer')?.scrollTop || 0;
+    }
     const msgsEl = app.querySelector<HTMLElement>('#c52-msgs');
     const scrollAntigo = msgsEl ? msgsEl.scrollTop : 0;
     const noFim = !msgsEl || msgsEl.scrollHeight - msgsEl.clientHeight - scrollAntigo < 56;
@@ -586,13 +621,13 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     const focoTexto = document.activeElement === campoAntigo && !!campoAntigo;
     const selecao = campoAntigo ? [campoAntigo.selectionStart, campoAntigo.selectionEnd] : null;
     const corpo = vista === 'chat' ? (conversaAberta ? vistaChatHTML() : '<section class="c52-empty-chat"><div>✳</div><h2>Suas conversas</h2><p>Escolha um colega ou grupo para começar.</p></section>') : vista === 'pessoas' ? vistaPessoasHTML() : vista === 'perfil' ? vistaPerfilHTML() : vistaModeracaoHTML();
-    app.innerHTML = `<div class="c52 ${vista==='chat'?(conversaAberta?'c52-conversation-open':'c52-list-open'):'c52-page-open'}" data-versao="${VERSAO_COMUNIDADE}">
-      <header class="c52-topo">
+    app.innerHTML = `<div class="c52 ${vista==='chat'?(conversaAberta?'c52-conversation-open':'c52-list-open'):'c52-page-open'}" data-versao="${VERSAO_COMUNIDADE}" data-vista-atual="${vista}">
+      <div class="c52-screen"><header class="c52-topo">
         <button type="button" class="c52-icone-btn" data-acao="voltar" aria-label="Voltar ao Escala Fácil">${icons.back}</button>
         <div class="c52-topo-titulo"><strong>Chat CLT</strong><span>Prévia privada · dados fictícios</span></div>
         ${avatarHTML(estado.perfil.nome, estado.perfil.foto, estado.perfil.presenca)}
       </header>
-      <div class="c52-corpo">${drawerHTML()}<main class="c52-main">${corpo}</main></div>
+      <div class="c52-corpo">${drawerHTML()}<main class="c52-main">${corpo}</main></div></div>
       <nav class="c52-nav" aria-label="Chat CLT">
         <button type="button" class="${vista === 'chat' ? 'ativo' : ''}" data-vista="chat">${icons.chat}<span>Conversas</span>${totalNaoLidas() ? `<span class="c52-badge">${totalNaoLidas()}</span>` : ''}</button>
         <button type="button" class="${vista === 'pessoas' ? 'ativo' : ''}" data-vista="pessoas">${icons.people}<span>Pessoas</span></button>
@@ -613,6 +648,14 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     if (campo && focoTexto && !emojiAberto) {
       campo.focus({preventScroll:true});
       if(selecao) campo.setSelectionRange(selecao[0],selecao[1]);
+    }
+    const telaNova = app.querySelector<HTMLElement>('.c52-screen');
+    if (vista==='chat' && !conversaAberta) {
+      const alvo = matchMedia('(max-width:899px)').matches ? telaNova : app.querySelector<HTMLElement>('.c52-drawer');
+      if (alvo) alvo.scrollTop = scrollLista;
+    } else if (vista!=='chat' && manterScroll && mesmaVista) {
+      const alvo = matchMedia('(max-width:899px)').matches ? telaNova : app.querySelector<HTMLElement>('.c52-pagina');
+      if (alvo) alvo.scrollTop = scrollPagina;
     }
     if (novoMsgs) novoMsgs.scrollTop = manterScroll && !noFim ? scrollAntigo : novoMsgs.scrollHeight;
   }
@@ -648,15 +691,14 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     // Atualiza a lista em desktop sem desmontar o composer focado.
     const drawer = app.querySelector<HTMLElement>('.c52-drawer');
     if (drawer && !drawer.contains(document.activeElement)) {
-      const scroll = drawer.querySelector('.c52-lista-scroll')?.scrollTop ?? 0;
+      const scroll = drawer.scrollTop;
       drawer.outerHTML = drawerHTML();
       const novo = app.querySelector<HTMLElement>('.c52-drawer');
       if (novo) {
         ligarNavegacao(novo);
         ligarBuscaConversa(novo);
         ligarAcoes(novo);
-        const lista = novo.querySelector('.c52-lista-scroll');
-        if (lista) lista.scrollTop=scroll;
+        novo.scrollTop=scroll;
       }
     }
     msgs.scrollTop = irAoFim || noFim ? msgs.scrollHeight : topo;
@@ -801,10 +843,41 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       const f = audioEl.files?.[0]; if (!f) return;
       const destino=conversaId; const url=await lerArquivo(f); if(!estaNaConversa(destino)||gravacao!=='idle'||!url)return; if(!prepararAnexoAudio(url)){mostrarToast('Formato de áudio inválido.');return;}anexosAbertos=false;render(true);
     });
+    const formPerfil = app.querySelector<HTMLFormElement>('#c52-perfil-form');
+    const atualizarPerfilVisual = () => {
+      if (!formPerfil) return;
+      const dados = new FormData(formPerfil);
+      const nome = String(dados.get('nome')||'').trim() || ctx.nome;
+      const status = String(dados.get('status')||'').trim();
+      const empresa = String(dados.get('empresa')||'').trim();
+      const local = [String(dados.get('cidade')||'').trim(),String(dados.get('uf')||'').trim().toUpperCase()].filter(Boolean).join(' / ');
+      const online = dados.has('presenca');
+      const nomeEl = formPerfil.querySelector<HTMLElement>('#c52-perfil-nome');
+      if(nomeEl)nomeEl.textContent=nome;
+      const avatar = formPerfil.querySelector('.c52-perfil-foto .c52-avatar');
+      if(avatar)avatar.outerHTML=avatarHTML(nome,estado.perfil.foto,online?'online':'ausente','grande');
+      const statusEl=formPerfil.querySelector<HTMLElement>('#c52-perfil-status');
+      if(statusEl){statusEl.textContent=status;statusEl.hidden=!status;}
+      const presencaEl=formPerfil.querySelector<HTMLElement>('#c52-perfil-presenca');
+      if(presencaEl){presencaEl.dataset.online=String(online);presencaEl.querySelector('span')!.textContent=online?'Online':'Ausente';}
+      for(const [id,valor] of [['c52-perfil-empresa',empresa],['c52-perfil-local',local]]){
+        const el=formPerfil.querySelector<HTMLElement>('#'+id);
+        if(el){el.hidden=!valor;el.querySelector('span')!.textContent=valor;}
+      }
+      const meta=formPerfil.querySelector<HTMLElement>('#c52-perfil-meta');if(meta)meta.hidden=!empresa&&!local;
+    };
+    formPerfil?.addEventListener('input', e=>{if((e.target as HTMLInputElement).type!=='file')atualizarPerfilVisual();});
     const perfilFoto = app.querySelector<HTMLInputElement>('#c52-perfil-foto');
     perfilFoto?.addEventListener('change', async () => {
       const f = perfilFoto.files?.[0]; if (!f) return;
-      const url=await lerArquivo(f); if(!ativo()||vista!=='perfil'||!url)return; estado.perfil.foto=url; salvar(); const foto=app.querySelector('.c52-perfil-foto .c52-avatar'); if(foto)foto.outerHTML=avatarHTML(estado.perfil.nome, url, estado.perfil.presenca,'grande');
+      const erro=formPerfil?.querySelector<HTMLElement>('#c52-perfil-erro');
+      if(!/^image\/(jpeg|png|webp|gif)$/i.test(f.type)||f.size>2*1024*1024){
+        if(erro){erro.textContent='Escolha uma imagem JPG, PNG, WebP ou GIF de até 2 MB.';erro.hidden=false;}
+        perfilFoto.value='';return;
+      }
+      const url=await lerArquivo(f);
+      if(!ativo()||vista!=='perfil'||!formPerfil?.isConnected||!url)return;
+      estado.perfil.foto=url;salvar();atualizarPerfilVisual();if(erro)erro.hidden=true;perfilFoto.value='';
     });
     app.querySelector('#c52-perfil-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
