@@ -8,7 +8,7 @@ import './comunidade.css';
 import type { Escala } from './escala';
 import type { Session } from '@supabase/supabase-js';
 
-export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v57';
+export const VERSAO_COMUNIDADE = 'chat-clt-admin-preview-v58';
 
 export interface ContextoComunidade {
   session: Session;
@@ -428,6 +428,8 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
     send: icon('<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/>'),
     more: icon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
     audio: icon('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>'),
+    play: icon('<path d="M8 5.5 19 12 8 18.5Z" fill="currentColor" stroke="none"/>'),
+    pause: icon('<rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>'),
     stop: icon('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>'),
     image: icon('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
     fileaudio: icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M10 16v-3l5-1v4"/><circle cx="9" cy="16" r="1"/><circle cx="14" cy="16" r="1"/>'),
@@ -474,7 +476,7 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
           <div class="c52-bolha ${m.imagem?'com-foto':''}">
             ${m.imagem?`<img class="c52-msg-foto" src="${esc(m.imagem)}" alt="Foto enviada">`:''}
             ${m.texto?`<p>${esc(m.texto)}</p>`:''}
-            ${m.audio?`<div class="c52-audio"><button type="button" class="c52-audio-play" data-audio-play aria-label="Ouvir áudio">▶</button><span class="c52-onda">${barras}</span><span class="c52-audio-tempo">${formatarTempo(m.duracaoAudio??0)}</span><audio preload="metadata" data-audio-id="${esc(m.id)}"></audio></div>`:''}
+            ${m.audio?`<div class="c52-audio"><button type="button" class="c52-audio-play" data-audio-play aria-label="Ouvir áudio" aria-pressed="false">${icons.play}</button><span class="c52-onda">${barras}</span><span class="c52-audio-tempo">${formatarTempo(m.duracaoAudio??0)}</span><audio preload="metadata" data-audio-id="${esc(m.id)}"></audio></div>`:''}
             <span class="c52-msg-hora">${hora(m.ts)} ${recibo}</span>
           </div>
           <details class="c52-msg-menu"><summary aria-label="Ações da mensagem">⋯</summary><div class="c52-msg-acoes">
@@ -843,10 +845,18 @@ export async function telaComunidade(app: HTMLElement, ctx: ContextoComunidade):
       audio?.addEventListener('timeupdate',()=>{if(tempo)tempo.textContent=fmt(audio.currentTime);
         const barras=btn.parentElement?.querySelectorAll('.c52-onda i'); const duracao=Number.isFinite(audio.duration)?audio.duration:(mensagem?.duracaoAudio??0);const frac=duracao?audio.currentTime/duracao:0;
         barras?.forEach((bar,i)=>bar.classList.toggle('tocada',i/barras.length<=frac));});
-      audio?.addEventListener('ended',()=>{btn.textContent='▶';}); audio?.addEventListener('pause',()=>{btn.textContent='▶';});
+      const atualizarPlayer=(tocando:boolean)=>{
+        btn.innerHTML=tocando?icons.pause:icons.play;
+        btn.setAttribute('aria-label',tocando?'Pausar áudio':'Ouvir áudio');
+        btn.setAttribute('aria-pressed',String(tocando));
+      };
+      audio?.addEventListener('playing',()=>atualizarPlayer(true));
+      audio?.addEventListener('ended',()=>atualizarPlayer(false));
+      audio?.addEventListener('pause',()=>atualizarPlayer(false));
+      audio?.addEventListener('error',()=>atualizarPlayer(false));
       btn.addEventListener('click',()=>{if(!audio)return;
         app.querySelectorAll('audio').forEach(a=>{if(a!==audio)a.pause();});
-        if(audio.paused){void audio.play().then(()=>{btn.textContent='⏸';}).catch(()=>mostrarToast('Não foi possível reproduzir o áudio.'));}else{audio.pause();btn.textContent='▶';}});
+        if(audio.paused){void audio.play().catch(()=>{atualizarPlayer(false);mostrarToast('Não foi possível reproduzir o áudio.');});}else{audio.pause();}});
     });
     if(escopo!==app)ligarAcoes(escopo);
   }
