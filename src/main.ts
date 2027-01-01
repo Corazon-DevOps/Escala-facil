@@ -53,7 +53,7 @@ const aplicarTempoNoCalendario = () => tempoMod?.aplicarTempoNoCalendario();
 const cartaoTempoDoDia = (iso: string, trabalhando: boolean) =>
   tempoMod ? tempoMod.cartaoTempoDoDia(iso, trabalhando) : '';
 const iniciarTempo = (isoHoje: string, trabalhandoHoje = false) =>
-  carregarTempo().then((m) => m.iniciarTempo(isoHoje, trabalhandoHoje)).catch(() => {});
+  carregarTempo().then((m) => m.iniciarTempo(isoHoje, trabalhandoHoje, false, false, souAdmin && emailEhAdmin(sessaoAtual?.user.email))).catch(() => {});
 
 const app = document.getElementById('app') as HTMLDivElement;
 

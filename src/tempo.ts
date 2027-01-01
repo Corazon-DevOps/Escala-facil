@@ -12,6 +12,8 @@
 // Fonte: Open-Meteo (gratuita, sem chave). Cache de 3h no aparelho.
 
 export const VERSAO_TEMPO = 'tempo-v44-identidade-app';
+const VERSAO_TEMPO_PREMIUM = 'tempo-v60-preview';
+let previewPremium = false;
 
 interface Cidade { nome: string; uf: string; lat: number; lon: number; fonte?: 'gps' | 'cidade' }
 interface DiaTempo {
@@ -27,8 +29,8 @@ interface DiaTempo {
   ventoMax?: number;
 }
 interface Agora { temp:number; sensacao:number; umidade:number; vento:number; ventoDir?:number; pressao?:number; ehDia?:boolean; codigo:number; quando:string }
-interface HoraTempo { rotulo:string; temp:number; codigo:number; chuva:number }
-interface PacoteTempo { dias:DiaTempo[]; agora?:Agora; horas:HoraTempo[]; buscadoEm:number; visibilidadeKm?:number; desatualizado?:boolean }
+interface HoraTempo { rotulo:string; temp:number; codigo:number; chuva:number; iso?:string }
+interface PacoteTempo { dias:DiaTempo[]; agora?:Agora; horas:HoraTempo[]; buscadoEm:number; visibilidadeKm?:number; desatualizado?:boolean; fonte?:'open-meteo'|'met.no' }
 
 const CIDADE_PADRAO: Cidade = { nome: 'Nova Iguaçu', uf: 'RJ', lat: -22.7592, lon: -43.4511 };
 const CHAVE_CIDADE = 'escala-facil:tempo-cidade';
@@ -147,11 +149,11 @@ async function buscarPacote(cidade: Cidade, forcar = false): Promise<PacoteTempo
     const horas:HoraTempo[]=[]; const ht:string[]=d.hourly?.time??[];
     const agoraIso=d.current?.time??'';
     let idx=ht.findIndex((t:string)=>t>=agoraIso.slice(0,13)+':00'); if(idx<0)idx=0;
-    for(let i=idx;i<Math.min(idx+24,ht.length);i++) horas.push({rotulo:i===idx?'Agora':ht[i].slice(11,13)+':00',
+    for(let i=idx;i<Math.min(idx+24,ht.length);i++) horas.push({iso:ht[i],rotulo:i===idx?'Agora':ht[i].slice(11,13)+':00',
       temp:Math.round(d.hourly.temperature_2m?.[i]??0),codigo:d.hourly.weather_code?.[i]??3,
       chuva:Math.round(d.hourly.precipitation_probability?.[i]??0)});
     const vis=d.hourly?.visibility?.[idx];
-    const pacote:PacoteTempo={dias,agora,horas,buscadoEm:Date.now(),visibilidadeKm:vis!=null?Math.round(vis/100)/10:undefined};
+    const pacote:PacoteTempo={dias,agora,horas,fonte:'open-meteo',buscadoEm:Date.now(),visibilidadeKm:vis!=null?Math.round(vis/100)/10:undefined};
     try{localStorage.setItem(CHAVE_CACHE,JSON.stringify({quando:Date.now(),lat:cidade.lat,lon:cidade.lon,pacote}))}catch{}
     return pacote;
   }catch{
@@ -159,7 +161,7 @@ async function buscarPacote(cidade: Cidade, forcar = false): Promise<PacoteTempo
     // desatualizada) em vez de inventar dado; sem cache, usa a reserva.
     if (cacheAntigo) return { ...cacheAntigo, desatualizado: true };
     const dias=await buscarPrevisaoReserva(cidade);
-    const pacote:PacoteTempo={dias,horas:[],buscadoEm:Date.now()};
+    const pacote:PacoteTempo={dias,horas:[],fonte:'met.no',buscadoEm:Date.now()};
     try{localStorage.setItem(CHAVE_CACHE,JSON.stringify({quando:Date.now(),lat:cidade.lat,lon:cidade.lon,pacote}))}catch{}
     return pacote;
   }finally{window.clearTimeout(relogio)}
@@ -604,6 +606,146 @@ function paginaClimaHtml(cidade: Cidade, dia: DiaTempo, ehHoje: boolean, pacote:
 
 
 
+
+/** v60: painel premium isolado da interface meteorológica em produção. */
+const WX_ICONS = {
+  back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  rain: '<svg viewBox="0 0 24 24"><path d="M12 3c4 5 7 8.7 7 12a7 7 0 1 1-14 0c0-3.3 3-7 7-12Z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+};
+function wxIcon(nome:keyof typeof WX_ICONS):string {
+  return WX_ICONS[nome].replace('<svg ','<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ');
+}
+function fonteReserva(pacote:PacoteTempo):boolean{
+  return pacote.fonte==='met.no'||(!pacote.fonte&&!pacote.agora&&!pacote.horas.length);
+}
+function climaPremium(clima:Clima,noite=false):string{
+  if(!noite||!['sol','sol-nuvem'].includes(clima))return iconeTempo(clima);
+  return `<svg class="tempo-icone wx-v60-lua" viewBox="0 0 68 76" aria-hidden="true">
+    <path d="M44 9a23 23 0 1 0 15 36A25 25 0 0 1 44 9Z" fill="#fff1bd" stroke="#ffdb8a" stroke-width="1.2"/>
+    <path d="M54 12v9m-4.5-4.5h9M61 27v5m-2.5-2.5h5" stroke="#fff2bb" stroke-width="1.6" stroke-linecap="round"/>
+    ${clima==='sol-nuvem'?'<path d="M14 57a9 9 0 0 1 5-16 13 13 0 0 1 25-1 9 9 0 0 1 4 17Z" fill="#d8e8ec" stroke="#b9d5db" stroke-width="1.5"/>':''}
+  </svg>`;
+}
+const wxData=(iso:string,opcoes:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('pt-BR',{...opcoes,timeZone:'America/Sao_Paulo'}).format(new Date(iso+'T12:00:00-03:00'));
+const wxNumero=(n:number)=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(n);
+const wxCondicao=(c:Clima)=>c==='sol'?'Céu limpo':ROTULO[c].charAt(0).toUpperCase()+ROTULO[c].slice(1);
+const wxLimite=(n:number)=>Math.max(0,Math.min(100,n));
+
+function metricasPremium(dia:DiaTempo,pacote:PacoteTempo,isoHoje:string):string{
+  const hoje=dia.iso===isoHoje;
+  const atual=hoje?pacote.agora:undefined;
+  const reserva=fonteReserva(pacote);
+  const card=(icone:string,rotulo:string,valor:string,extra='',barra?:number)=>
+    `<article class="wx-v60-metrica"><div class="wx-v60-metrica-topo">${ICONE_METRICA[icone]}<span>${rotulo}</span></div>
+    <strong>${valor}</strong>${extra?`<small>${extra}</small>`:''}
+    ${barra!=null?`<div class="wx-v60-medidor" aria-hidden="true"><i style="width:${wxLimite(barra)}%"></i></div>`:''}</article>`;
+  const nascer=minutosDe(dia.nascer),por=minutosDe(dia.por);
+  const duracao=nascer!=null&&por!=null&&por>=nascer?por-nascer:null;
+  const minutoAtual=minutosDe(atual?.quando);
+  const progresso=duracao&&nascer!=null&&minutoAtual!=null&&minutoAtual>=nascer&&minutoAtual<=nascer+duracao?(minutoAtual-nascer)/duracao:null;
+  const descricao=hoje?(atual?'Condições atuais e previsão de hoje':'Previsão do dia'):'Previsão para '+wxData(dia.iso,{day:'numeric',month:'long'});
+  return `<header class="wx-v60-sectionhead"><div><h2>Detalhes do tempo</h2><p>${descricao}</p></div><span class="wx-v60-date-chip">${hoje?'Hoje':wxData(dia.iso,{day:'2-digit',month:'2-digit'})}</span></header>
+  <div class="wx-v60-metrics">
+    ${card('termo','Mín. / Máx.',dia.min+'° / '+dia.max+'°')}
+    ${atual?card('termo','Sensação térmica',atual.sensacao+'°C'):''}
+    ${atual?.umidade!=null?card('gota','Umidade',atual.umidade+'%','Umidade relativa',atual.umidade):''}
+    ${!reserva?card('chuva','Chance de chuva',dia.chuva+'%','Probabilidade máxima do dia',dia.chuva):''}
+    ${!reserva&&dia.chuvaMm!=null?card('chuva','Precipitação',wxNumero(dia.chuvaMm)+' mm','Volume previsto no dia'):''}
+    ${atual?.vento!=null?card('vento','Vento',atual.vento+' km/h',atual.ventoDir!=null?'De '+pontoCardeal(atual.ventoDir):'Velocidade atual'):dia.ventoMax!=null?card('vento','Vento máximo',dia.ventoMax+' km/h','Previsto no dia'):''}
+    ${dia.uv!=null?card('uv','Índice UV',wxNumero(dia.uv),rotuloUV(dia.uv),dia.uv/11*100):''}
+    ${atual?.pressao!=null?card('pressao','Pressão',atual.pressao+' hPa'):''}
+    ${hoje&&pacote.visibilidadeKm!=null?card('olho','Visibilidade',wxNumero(pacote.visibilidadeKm)+' km'):''}
+  </div>
+  ${dia.nascer&&dia.por?`<article class="wx-v60-solar"><div class="wx-v60-solar-titulo"><h3>Ciclo solar</h3>${duracao!=null?`<small>${Math.floor(duracao/60)}h ${duracao%60}min de luz</small>`:''}</div>
+    <div class="wx-v60-solar-arco" aria-hidden="true"><span></span>${progresso!=null?`<i style="left:calc(${8+progresso*84}% - 6px);top:${37-Math.sin(Math.PI*progresso)*36}px"></i>`:''}</div>
+    <div class="wx-v60-solar-horas"><div>${ICONE_METRICA.nascer}<span><small>Nascer do sol</small><strong>${dia.nascer}</strong></span></div><div>${ICONE_METRICA.por}<span><small>Pôr do sol</small><strong>${dia.por}</strong></span></div></div>
+  </article>`:''}
+  ${reserva?'<p class="wx-v60-note">A fonte alternativa não fornece todas as métricas. Mostramos somente os dados disponíveis.</p>':''}`;
+}
+
+function paginaClimaPremium(cidade:Cidade,dia:DiaTempo,ehHoje:boolean,pacote:PacoteTempo,isoHoje:string):string{
+  const agora=ehHoje?pacote.agora:undefined;
+  const clima=climaDe(agora?.codigo??dia.codigo);
+  const periodo=agora?.ehDia===false?'noite':periodoAtual(dia,agora);
+  const reserva=fonteReserva(pacote);
+  const selecionado=pacote.dias.find(d=>d.iso===diaSelecionadoIso)??dia;
+  const atualizado=new Date(pacote.buscadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+  const dias=pacote.dias.slice(0,16);
+  const min=Math.min(...dias.map(d=>d.min)),max=Math.max(...dias.map(d=>d.max));
+  const amplitude=Math.max(1,max-min);
+  const horas=pacote.horas;
+  const horaMin=horas.length?Math.min(...horas.map(h=>h.temp)):0,horaMax=horas.length?Math.max(...horas.map(h=>h.temp)):0;
+  const horaAmp=Math.max(1,horaMax-horaMin);
+  const hojeData=wxData(dia.iso,{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase());
+  const alertas=alertasDoTempo(dia,pacote,agora?.sensacao??dia.max);
+  return `<div class="wx-pagina wx-premium" data-wx-pagina data-versao="${VERSAO_TEMPO_PREMIUM}">
+    <main class="wx-painel wx-v60-panel" aria-label="Clima e Tempo em ${esc(cidade.nome)}">
+      <header class="wx-v60-header">
+        <button type="button" class="wx-v60-icon-btn" data-wx-voltar aria-label="Voltar ao calendário">${wxIcon('back')}</button>
+        <div class="wx-v60-header-title"><h1>Clima &amp; Tempo</h1><button type="button" class="wx-v60-city-button" data-wx-cidade aria-label="Trocar cidade da previsão">${wxIcon('pin')}<span>${esc(cidade.nome)}${cidade.uf?' · '+esc(cidade.uf):''}</span>${wxIcon('chevron')}</button></div>
+        <button type="button" class="wx-v60-icon-btn wx-v60-refresh" data-wx-atualizar aria-label="Atualizar previsão" title="Atualizar previsão"><span class="wx-atualizar-icone">${wxIcon('refresh')}</span></button>
+      </header>
+      <p class="wx-v60-refresh-status" data-wx-refresh-status role="status" hidden></p>
+      <section class="wx-v60-hero wx-v60-${clima} wx-v60-${periodo}" aria-label="Resumo da previsão">
+        <div class="wx-v60-hero-top"><span>${agora?'Condições atuais':ehHoje?'Previsão de hoje':'Próxima previsão'}</span><span class="wx-v60-hero-date">${hojeData}</span></div>
+        <div class="wx-v60-hero-main"><div class="wx-v60-hero-info">
+          <div class="wx-v60-hero-temp"><strong>${agora?agora.temp:dia.max}</strong><span>°C</span></div>
+          <h2>${wxCondicao(clima)}</h2><p>${agora?'Sensação de '+agora.sensacao+'°C':'Máxima prevista do dia'}</p>
+        </div><div class="wx-v60-hero-icon">${climaPremium(clima,periodo==='noite')}</div></div>
+        <div class="wx-v60-hero-stats${reserva?' wx-v60-stats-dupla':''}">
+          <div>${wxIcon('down')}<span>Mínima<strong>${dia.min}°</strong></span></div>
+          <div>${wxIcon('up')}<span>Máxima<strong>${dia.max}°</strong></span></div>
+          ${!reserva?`<div>${wxIcon('rain')}<span>Chuva<strong>${dia.chuva}%</strong></span></div>`:''}
+        </div>
+        <div class="wx-v60-hero-foot">${wxIcon('clock')} <span>${pacote.desatualizado?'Dados em cache · Atualizados às':'Atualizados às'} ${atualizado}</span><span>${reserva?'MET Norway':'Open-Meteo'}</span></div>
+      </section>
+      ${alertas.length?`<section class="wx-v60-alerts" aria-label="Avisos baseados na previsão">${alertas.map(a=>`<article class="wx-v60-alert wx-v60-alert-${a.tipo}"><span class="wx-v60-alert-icon">${ICONE_METRICA[a.tipo==='calor'?'termo':a.tipo==='uv'?'uv':a.tipo==='vento'?'vento':'chuva']}</span><div><strong>${a.titulo}</strong><p>${a.texto}</p></div></article>`).join('')}</section>`:''}
+      <div class="wx-v60-grid">
+        <div class="wx-v60-col">
+          ${horas.length?`<section class="wx-v60-card" aria-label="Previsão horária">
+            <header class="wx-v60-sectionhead"><div><h2>Próximas horas</h2><p>Temperatura e chance de chuva</p></div><span class="wx-v60-range">${horas.length} h</span></header>
+            <div class="wx-v60-hours" tabindex="0" aria-label="Deslize para ver a previsão por hora">${horas.map((h,i)=>{
+              const d= h.iso?pacote.dias.find(d=>d.iso===h.iso!.slice(0,10)):dia;
+              const minuto=minutosDe(h.iso?.slice(11,16)??(i===0?agora?.quando:h.rotulo));
+              const nascer=minutosDe(d?.nascer),por=minutosDe(d?.por);
+              const noite=minuto!=null&&nascer!=null&&por!=null?(minuto<nascer||minuto>=por):i===0&&periodo==='noite';
+              const altura=18+((h.temp-horaMin)/horaAmp)*42;
+              return `<div class="wx-v60-hour ${i===0?'wx-v60-hour-now':''}"><small>${h.iso?.slice(11,16)??(i===0&&agora?.quando?agora.quando.slice(0,2)+':00':h.rotulo==='Agora'?'Hora atual':h.rotulo)}</small><span class="wx-v60-hour-icon">${climaPremium(climaDe(h.codigo),noite)}</span><strong>${h.temp}°</strong><div class="wx-v60-hour-chart" aria-hidden="true"><i style="height:${altura}px"></i></div><span class="wx-v60-hour-rain">${wxIcon('rain')}${h.chuva}%</span></div>`;
+            }).join('')}</div>
+          </section>`:''}
+          <section class="wx-v60-card" aria-label="Previsão diária">
+            <header class="wx-v60-sectionhead"><div><h2>Previsão diária</h2><p>${dias.length} dias disponíveis · Toque para ver detalhes</p></div></header>
+            <div class="wx-v60-days">${dias.map((d,i)=>{
+              const ini=wxLimite((d.min-min)/amplitude*100),larg=wxLimite((d.max-d.min)/amplitude*100);
+              const ativo=d.iso===selecionado.iso;
+              return `<button type="button" class="wx-v60-day wx-dia${ativo?' selecionado':''}${i>=7?' wx-dia-extra':''}" data-wx-dia="${d.iso}" aria-pressed="${ativo}" ${i>=7&&!verMaisAberto?'hidden':''} aria-label="${wxData(d.iso,{weekday:'long',day:'numeric',month:'long'})}, ${wxCondicao(climaDe(d.codigo))}, mínima ${d.min}, máxima ${d.max}${reserva?'':', chuva '+d.chuva+'%'}">
+                <span class="wx-v60-day-date"><strong>${d.iso===isoHoje?'Hoje':wxData(d.iso,{weekday:'short'}).replace('.','')}</strong><small>${wxData(d.iso,{day:'2-digit',month:'2-digit'})}</small></span>
+                <span class="wx-v60-day-weather">${iconeTempo(climaDe(d.codigo))}</span>
+                <span class="wx-v60-day-rain">${!reserva?wxIcon('rain')+d.chuva+'%':'—'}</span>
+                <span class="wx-v60-day-temps"><span>${d.min}°</span><span class="wx-v60-temp-track" aria-hidden="true"><i style="left:${ini}%;width:${Math.max(2,Math.min(100-ini,larg))}%"></i></span><strong>${d.max}°</strong></span>
+              </button>`;
+            }).join('')}</div>
+            ${dias.length>7?`<button type="button" class="wx-v60-more" data-wx-ver-mais aria-expanded="${verMaisAberto}">${verMaisAberto?'Mostrar menos':'Ver previsão completa'} ${wxIcon('chevron')}</button>`:''}
+          </section>
+        </div>
+        <div class="wx-v60-col">
+          <section class="wx-v60-card wx-v60-details" data-wx-metricas aria-label="Detalhes do dia selecionado">${metricasPremium(selecionado,pacote,isoHoje)}</section>
+          <section class="wx-v60-card wx-v60-location"><header class="wx-v60-sectionhead"><div><h2>Localização</h2><p>${esc(cidade.nome)}${cidade.uf?' · '+esc(cidade.uf):''}</p></div><span class="wx-v60-location-icon">${wxIcon('pin')}</span></header>
+            ${acoesCartao(cidade)}
+          </section>
+        </div>
+      </div>
+      <footer class="wx-v60-footer">Dados meteorológicos: ${reserva?'MET Norway (yr.no)':'Open-Meteo'}. Previsões podem variar; os avisos são informativos, não alertas oficiais.</footer>
+    </main>
+  </div>`;
+}
+
 // O cartão nasce na tela na hora (carregando), antes de qualquer rede:
 // a melhoria nunca mais fica invisível esperando a API responder.
 function cartaoCarregando(cidade: Cidade): string {
@@ -828,13 +970,18 @@ function renderizarPaginaClima(isoHoje: string, preservarRolagem = false) {
   const portal = portalPagina();
   const paginaAntes = portal.querySelector<HTMLElement>('[data-wx-pagina]');
   const rolagem = preservarRolagem ? (paginaAntes?.scrollTop ?? 0) : 0;
+  const rolagemHoras = preservarRolagem ? (paginaAntes?.querySelector<HTMLElement>('.wx-v60-hours')?.scrollLeft ?? 0) : 0;
   const dia = previsaoAtual.get(isoHoje)
     ?? pacoteAtual.dias.find((d) => d.iso >= isoHoje)
     ?? pacoteAtual.dias[0];
-  portal.innerHTML = paginaClimaHtml(cidadeAtual, dia, dia.iso === isoHoje, pacoteAtual, isoHoje);
+  if (!previsaoAtual.has(diaSelecionadoIso)) diaSelecionadoIso=dia.iso;
+  portal.innerHTML = previewPremium
+    ? paginaClimaPremium(cidadeAtual, dia, dia.iso === isoHoje, pacoteAtual, isoHoje)
+    : paginaClimaHtml(cidadeAtual, dia, dia.iso === isoHoje, pacoteAtual, isoHoje);
   ligarAcoesPagina(portal, isoHoje);
   const pagina = portal.querySelector<HTMLElement>('[data-wx-pagina]');
   if (pagina && rolagem) pagina.scrollTop = rolagem;
+  const horas=pagina?.querySelector<HTMLElement>('.wx-v60-hours');if(horas)horas.scrollLeft=rolagemHoras;
 }
 
 function fecharPaginaClima() {
@@ -893,13 +1040,15 @@ function ligarAcoesPagina(raiz: HTMLElement, isoHoje: string) {
     botaoAtualizar.classList.add('girando');
     const rotulo = botaoAtualizar.querySelector('strong');
     if (rotulo) rotulo.textContent = 'Atualizando…';
+    botaoAtualizar.setAttribute('aria-busy','true');
     void iniciarTempo(isoHoje, trabalhandoHojeAtual, true, true);
   });
   const verMais = raiz.querySelector<HTMLButtonElement>('[data-wx-ver-mais]');
   verMais?.addEventListener('click', () => {
     verMaisAberto = verMais.getAttribute('aria-expanded') !== 'true';
     verMais.setAttribute('aria-expanded', String(verMaisAberto));
-    verMais.textContent = verMaisAberto ? 'Ver menos ‹' : 'Ver mais ›';
+    if(raiz.querySelector('.wx-premium'))verMais.innerHTML=(verMaisAberto?'Mostrar menos':'Ver previsão completa')+' '+wxIcon('chevron');
+    else verMais.textContent = verMaisAberto ? 'Ver menos ‹' : 'Ver mais ›';
     raiz.querySelectorAll<HTMLElement>('.wx-dia-extra').forEach((d) => { d.hidden = !verMaisAberto; });
   });
   raiz.querySelectorAll<HTMLButtonElement>('[data-wx-dia]').forEach((botaoDia) => {
@@ -908,11 +1057,23 @@ function ligarAcoesPagina(raiz: HTMLElement, isoHoje: string) {
       const alvo = raiz.querySelector<HTMLElement>('[data-wx-metricas]');
       if (!diaSel || !alvo || !pacoteAtual) return;
       diaSelecionadoIso = diaSel.iso;
-      raiz.querySelectorAll('.wx-dia').forEach((d) => d.classList.toggle('selecionado', d === botaoDia));
-      alvo.innerHTML = metricasHtml(diaSel, pacoteAtual, diaSel.iso === isoHoje);
+      raiz.querySelectorAll('.wx-dia').forEach((d) => {d.classList.toggle('selecionado', d === botaoDia);if(raiz.querySelector('.wx-premium'))d.setAttribute('aria-pressed',String(d===botaoDia));});
+      if(raiz.querySelector('.wx-premium')){
+        alvo.innerHTML=metricasPremium(diaSel,pacoteAtual,isoHoje);
+        // Em telas estreitas, leva ao detalhe escolhido; desktop mantém as duas colunas.
+        if(matchMedia('(max-width:860px)').matches)alvo.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+      }else alvo.innerHTML = metricasHtml(diaSel, pacoteAtual, diaSel.iso === isoHoje);
     });
   });
   ligarAcoesComuns(raiz, isoHoje);
+  raiz.querySelector<HTMLButtonElement>('[data-wx-cidade]')?.addEventListener('click',()=>{
+    const local=raiz.querySelector<HTMLElement>('.wx-v60-location');
+    if(!local)return;
+    local.scrollIntoView({block:'start',behavior:'auto'});
+    const form=local.querySelector<HTMLFormElement>('[data-tempo-busca]');
+    if(form?.hidden)local.querySelector<HTMLButtonElement>('[data-tempo-trocar]')?.click();
+    else form?.querySelector<HTMLInputElement>('input')?.focus();
+  });
 }
 
 function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
@@ -927,7 +1088,11 @@ function ligarAcoes(raiz: HTMLElement, isoHoje: string) {
  * rede falhar, ele mostra o erro com tentar de novo/localização em
  * vez de sumir — e calendário/folgas seguem intactos.
  */
-export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, silencioso = false, forcar = false) {
+export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, silencioso = false, forcar = false, previaPremium?:boolean) {
+  if(previaPremium!==undefined){
+    previewPremium=previaPremium;
+    if(previaPremium){try{await import('./tempo-premium.css');}catch{previewPremium=false;}}
+  }
   trabalhandoHojeAtual = trabalhandoHoje;
   const espaco = document.getElementById('tempo-hoje');
   if (!espaco) return;
@@ -959,13 +1124,13 @@ export async function iniciarTempo(isoHoje: string, trabalhandoHoje = false, sil
     if (paginaAberta) {
       // Página aberta e a rede falhou: mantém os dados que já estavam
       // na tela e avisa dentro da página, sem fabricar previsão.
-      const status = document.querySelector<HTMLElement>('#wx-pagina-portal [data-tempo-status]');
+      const status = document.querySelector<HTMLElement>('#wx-pagina-portal [data-wx-refresh-status]')??document.querySelector<HTMLElement>('#wx-pagina-portal [data-tempo-status]');
       if (status) {
         status.textContent = 'Sem conexão agora — mostrando a última atualização que chegou.';
         status.hidden = false;
       }
       const botao = document.querySelector<HTMLButtonElement>('#wx-pagina-portal [data-wx-atualizar]');
-      if (botao) { botao.disabled = false; botao.classList.remove('girando'); }
+      if (botao) { botao.disabled = false; botao.classList.remove('girando'); botao.removeAttribute('aria-busy');const rotulo=botao.querySelector('strong');if(rotulo)rotulo.textContent='Atualizar Dados'; }
       return;
     }
     previsaoAtual = new Map();
